@@ -1,0 +1,15 @@
+/* Paleta da logo original. Tons escuros são usados em textos e controles. */
+:root {
+  color-scheme: light;
+  --brand-blue: #1c5c95;
+  --brand-red: #ef3d40;
+  --brand-orange: #f77e28;
+  --brand-green: #53b96b;
+  --brand-primary: var(--brand-blue);
+  --brand-sidebar: #194b75;
+  --brand-accent: var(--brand-orange);
+  --brand-success: #287c43;
+  --brand-danger: #bf343b;
+  --brand-orange-ink: #a95513;
+  --font-body: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+}

@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+enum Role {
+  GESTOR
+  COMERCIAL
+  SECRETARIA
+}
+enum Access {
+  EDITAR
+  VER
+  NENHUM
+}
+enum ContactKind {
+  LEAD
+  CLIENTE
+}
+model User {
+  id String @id @default(uuid())
+  email String @unique
+  name String
+  passwordHash String
+  role Role @default(COMERCIAL)
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+}
+model Permission {
+  id String @id @default(uuid())
+  role Role
+  module String
+  access Access
+  @@unique([role,module])
+}
+model Stage {
+  id String @id @default(uuid())
+  name String @unique
+  position Int
+  contacts Contact[]
+}
+model Contact {
+  id String @id @default(uuid())
+  name String
+  phone String? @unique
+  kind ContactKind @default(LEAD)
+  stageId String?
+  stage Stage? @relation(fields:[stageId],references:[id],onDelete:SetNull)
+  children Child[]
+  groups ContactGroup[]
+  messages Message[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model Child {
+  id String @id @default(uuid())
+  name String
+  birthDate DateTime?
+  interest String?
+  contactId String
+  contact Contact @relation(fields:[contactId],references:[id],onDelete:Cascade)
+}
+model ContactGroup {
+  id String @id @default(uuid())
+  name String @unique
+  contacts Contact[]
+}
+model Message {
+  id String @id @default(uuid())
+  externalId String? @unique
+  contactId String
+  contact Contact @relation(fields:[contactId],references:[id])
+  direction String
+  body String
+  status String @default("LOCAL")
+  createdAt DateTime @default(now())
+}
+model Reminder {
+  id String @id @default(uuid())
+  targetType String
+  targetId String
+  description String
+  dueAt DateTime?
+  rule String?
+  completedAt DateTime?
+}
+model CalendarEvent {
+  id String @id @default(uuid())
+  title String
+  startsAt DateTime
+  endsAt DateTime
+  externalId String? @unique
+  contactId String?
+}
+model Teacher {
+  id String @id @default(uuid())
+  name String
+  shift String
+  classrooms Classroom[]
+}
+model Classroom {
+  id String @id @default(uuid())
+  name String @unique
+  ageRange String
+  capacity Int
+  teachers Teacher[]
+  students Student[]
+}
+model Student {
+  id String @id @default(uuid())
+  name String
+  guardian String
+  shift String
+  classroomId String
+  classroom Classroom @relation(fields:[classroomId],references:[id])
+  sales Sale[]
+  contracts Contract[]
+}
+model Product {
+  id String @id @default(uuid())
+  name String
+  category String
+  price Decimal @db.Decimal(12,2)
+  sales Sale[]
+}
+model Sale {
+  id String @id @default(uuid())
+  studentId String?
+  student Student? @relation(fields:[studentId],references:[id])
+  buyer String
+  productId String
+  product Product @relation(fields:[productId],references:[id])
+  quantity Int
+  unitPrice Decimal @db.Decimal(12,2)
+  paymentMethod String
+  notes String?
+  soldAt DateTime @default(now())
+}
+model Contract {
+  id String @id @default(uuid())
+  studentId String
+  student Student @relation(fields:[studentId],references:[id])
+  templateVersion String
+  content String
+  createdAt DateTime @default(now())
+}

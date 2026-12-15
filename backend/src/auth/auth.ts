@@ -1,0 +1,12 @@
+import {Body,Controller,Post,Get,Req,UseGuards,Injectable,CanActivate,ExecutionContext,UnauthorizedException,ForbiddenException,SetMetadata} from '@nestjs/common';
+import {JwtService} from '@nestjs/jwt';
+import {Reflector} from '@nestjs/core';
+import {IsEmail,IsString,MinLength} from 'class-validator';
+import {Role} from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+import {PrismaService} from '../prisma.service';
+export class LoginDto{@IsEmail() email!:string;@IsString() @MinLength(8) password!:string;}
+export type Actor={id:string;email:string;name:string;role:Role};
+export const RequireAccess=(module:string,write=false)=>SetMetadata('access',{module,write});
+@Injectable() export class AuthGuard implements CanActivate{constructor(private jwt:JwtService,private db:PrismaService,private reflector:Reflector){} async canActivate(ctx:ExecutionContext){const req=ctx.switchToHttp().getRequest();const token=req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];if(!token)throw new UnauthorizedException();let sub:string;try{sub=(await this.jwt.verifyAsync(token)).sub}catch{throw new UnauthorizedException()}const user=await this.db.user.findUnique({where:{id:sub},select:{id:true,email:true,name:true,role:true,active:true}});if(!user?.active)throw new UnauthorizedException();req.user=user;const rule=this.reflector.get<{module:string;write:boolean}>('access',ctx.getHandler());if(rule&&user.role!=='GESTOR'){const p=await this.db.permission.findUnique({where:{role_module:{role:user.role,module:rule.module}}});if(!p||p.access==='NENHUM'||(rule.write&&p.access!=='EDITAR'))throw new ForbiddenException()}return true;}}
+@Controller('auth') export class AuthController{constructor(private db:PrismaService,private jwt:JwtService){} @Post('login') async login(@Body() dto:LoginDto){const u=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()}});if(!u?.active||!await bcrypt.compare(dto.password,u.passwordHash))throw new UnauthorizedException('Credenciais inválidas');return {accessToken:await this.jwt.signAsync({sub:u.id}),user:{id:u.id,email:u.email,name:u.name,role:u.role}}} @Get('me') @UseGuards(AuthGuard) me(@Req() req:{user:Actor}){return req.user}}
