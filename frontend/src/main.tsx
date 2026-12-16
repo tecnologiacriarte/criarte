@@ -7,11 +7,22 @@ import './styles/theme.css';
 import './styles/prototype.css';
 import './styles/workspace.css';
 
+type Theme = 'light' | 'dark';
+type ThemeToggleProps = {theme: Theme; onToggle: () => void};
+
 function Icon({name, size = 20}: {name: string; size?: number}) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={iconPaths[name] || iconPaths.school}/></svg>;
 }
 
-function Demo({onExit}: {onExit: () => void}) {
+function ThemeToggle({theme, onToggle}: ThemeToggleProps) {
+  const dark = theme === 'dark';
+  const label = dark ? 'Ativar modo claro' : 'Ativar modo escuro';
+  return <button type="button" className="theme-toggle" onClick={onToggle} aria-label={label}>
+    <Icon name={dark ? 'sun' : 'moon'} size={18}/>
+  </button>;
+}
+
+function Demo({onExit, theme, onToggle}: ThemeToggleProps & {onExit: () => void}) {
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => mountPrototype(), []);
   useEffect(() => {
@@ -51,7 +62,7 @@ function Demo({onExit}: {onExit: () => void}) {
             <button className="menu-button" aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'} aria-controls="sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? 'close' : 'menu'}/></button>
             <span className="breadcrumb">Escola Criarte <span>/</span> <span id="section-name">Visão geral</span></span>
           </div>
-          <div className="who"><label htmlFor="role">Perfil da demonstração</label><select id="role" aria-label="Perfil da demonstração"/><span className="profile-avatar" aria-hidden="true"><Icon name="users" size={19}/></span></div>
+          <div className="top-actions"><ThemeToggle theme={theme} onToggle={onToggle}/><div className="who"><label htmlFor="role">Perfil da demonstração</label><select id="role" aria-label="Perfil da demonstração"/><span className="profile-avatar" aria-hidden="true"><Icon name="users" size={19}/></span></div></div>
         </header>
         <div className="page-heading"><div><span className="page-eyebrow">CRIARTE GESTÃO</span><h1 id="ttl">Visão geral</h1></div><span className="today-label"><Icon name="calendar" size={16}/>{new Intl.DateTimeFormat('pt-BR', {day: 'numeric', month: 'long', year: 'numeric'}).format(new Date())}</span></div>
         <div className="demo-banner"><span className="demo-dot"/><span>Demonstração <span className="demo-explanation">· Dados fictícios, reiniciados ao atualizar a página.</span></span></div>
@@ -64,12 +75,27 @@ function Demo({onExit}: {onExit: () => void}) {
 }
 
 function App() {
+  const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   const [demo, setDemo] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [result, setResult] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#10171e' : '#f7f8fa');
+    try {
+      localStorage.setItem('criarte-theme', theme);
+    } catch {
+      // A troca continua funcionando quando o navegador bloqueia o armazenamento.
+    }
+  }, [theme]);
+
+  function toggleTheme() {
+    setTheme(current => current === 'light' ? 'dark' : 'light');
+  }
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,7 +120,8 @@ function App() {
     setDemo(false);
   }
 
-  return demo ? <Demo onExit={exitDemo}/> : <main className="login-shell">
+  return demo ? <Demo onExit={exitDemo} theme={theme} onToggle={toggleTheme}/> : <main className="login-shell">
+    <div className="login-theme-switch"><ThemeToggle theme={theme} onToggle={toggleTheme}/></div>
     <section className="login-story" aria-label="Criarte Gestão">
       <img className="login-logo" src={brand.logoUrl} alt="Criarte — do berçário à pré-escola"/>
       <div className="login-story-copy">

@@ -21,6 +21,8 @@ export const iconPaths: Record<string, string> = {
   eyeOff: 'M3 3l18 18 M10.6 5.1A11 11 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-3 4 M6.2 6.2A18 18 0 0 0 2 12s3 7 10 7a12 12 0 0 0 5.8-1.8 M10 10a3 3 0 0 0 4 4',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
   close: 'M6 6l12 12 M18 6 6 18',
+  sun: 'M16 12a4 4 0 1 0-8 0 4 4 0 0 0 8 0 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M4.93 4.93l1.42 1.42 M17.65 17.65l1.42 1.42 M4.93 19.07l1.42-1.42 M17.65 6.35l1.42-1.42',
+  moon: 'M20.9 13.1A9 9 0 0 1 10.9 3.1 9 9 0 1 0 20.9 13.1Z',
 };
 
 export function iconMarkup(name: string, size = 20) {
