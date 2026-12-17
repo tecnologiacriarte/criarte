@@ -40,6 +40,29 @@ cp frontend/.env.example frontend/.env
 
 O valor local é `VITE_API_URL=http://localhost:3001/api`. Esse também é o endereço usado pela interface quando a variável não está definida. Reinicie o Vite depois de alterar o `.env`.
 
+## Publicar na Vercel
+
+A configuração está em [`vercel.json`](../vercel.json), na raiz do repositório. Ela instala as dependências do frontend e da raiz, compila apenas o frontend e publica `frontend/dist`.
+
+1. Envie as alterações para o GitHub.
+2. Entre em [vercel.com/new](https://vercel.com/new), conecte o GitHub e importe `tecnologiacriarte/criarte`.
+3. Mantenha **Root Directory** na raiz (`./`). Não selecione `frontend`, pois a configuração usa caminhos relativos à raiz.
+4. Confira as configurações e clique em **Deploy**:
+
+| Campo | Valor |
+| --- | --- |
+| Framework Preset | `Vite` |
+| Root Directory | `./` |
+| Install Command | `npm ci --workspace=frontend --include-workspace-root` |
+| Build Command | `npm run build:frontend` |
+| Output Directory | `frontend/dist` |
+
+Esses comandos já estão definidos no `vercel.json`; normalmente não é necessário sobrescrevê-los no painel. Veja a [documentação de configuração da Vercel](https://vercel.com/docs/project-configuration).
+
+Para publicar a demonstração, não é necessário cadastrar variáveis de ambiente. Depois do deploy, abra a URL gerada e clique em **Explorar demonstração**.
+
+Para testar o login com uma API publicada, configure `VITE_API_URL` na Vercel com a URL HTTPS do backend, incluindo `/api`, e faça um novo deploy. O backend deve permitir a origem do frontend no CORS. Publicar este frontend não publica o backend; a área integrada à API continua em desenvolvimento.
+
 ## Demonstração e autenticação
 
 A demonstração reúne visão geral, agenda, conversas, funil de matrículas, contatos, lembretes, cadastros, contratos, vendas e permissões simuladas. Ela usa dados fictícios em memória, reiniciados ao atualizar a página ou sair.
