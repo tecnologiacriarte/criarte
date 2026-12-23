@@ -1,8 +1,34 @@
 export type Row = { id: string; [key: string]: string | string[] };
+export const areaNames = {
+  atendimento: "Atendimento",
+  contatos: "Contatos",
+  funil: "Funil",
+  agenda: "Agenda",
+  cadastros: "Cadastros",
+  vendas: "Vendas e contratos",
+  dashboard: "Dashboard",
+};
+export type Area = keyof typeof areaNames;
+export type Level = "EDITAR" | "VER" | "NENHUM";
+export type Matrix = Record<Area, Level>;
+export const pageAreas: Record<string, Area> = {
+  dashboard: "dashboard",
+  agenda: "agenda",
+  conversas: "atendimento",
+  lembretes: "atendimento",
+  funil: "funil",
+  contatos: "contatos",
+  cadastros: "cadastros",
+  contratos: "vendas",
+  vendas: "vendas",
+};
 export type Data = {
   notice?: string;
   user: { id: string; name: string; role: string };
-  access: { crm: string; admin: string };
+  access: Matrix;
+  dashboardNote?: string;
+  presets?: Record<string, Matrix>;
+  permissions: Record<string, Matrix>;
   rows: Record<string, Row[]>;
 };
 export const api = import.meta.env.VITE_API_URL || "http://localhost:3001/api";
@@ -33,14 +59,19 @@ export async function request(
         ? "Erro no servidor. Tente novamente."
         : json.message || "Confira os dados.",
     );
-  const { user, access, ...rows } = json;
+  const { user, access, presets, dashboardNote, notice, ...rows } = json;
+  const permissions: Record<string, Matrix> = {};
+  for (const member of rows.users || []) {
+    permissions[member.id] = member.areaAccess;
+    delete member.areaAccess;
+  }
   for (const records of Object.values(rows))
     if (Array.isArray(records))
       for (const record of records) {
         for (const [k, v] of Object.entries(record))
           if (!Array.isArray(v)) record[k] = String(v ?? "");
       }
-  return { user, access, rows, notice: json.notice };
+  return { user, access, rows, notice, dashboardNote, presets, permissions };
 }
 export const pages = [
   ["dashboard", "Visão geral", "Dia a dia", "dashboard"],
@@ -69,14 +100,7 @@ export const pages = [
   ],
   ["contratos", "Contratos", "Administrativo", "contract", "contracts"],
   ["vendas", "Vendas", "Administrativo", "sales", "sales"],
-  [
-    "usuarios",
-    "Usuários e permissões",
-    "Gestão",
-    "users",
-    "users",
-    "permissions",
-  ],
+  ["usuarios", "Usuários e permissões", "Gestão", "users", "users"],
 ];
 export type Field = [
   string,
@@ -94,11 +118,7 @@ const shift: Field = [
   false,
   { Manhã: "Manhã", Tarde: "Tarde", Integral: "Integral" },
 ];
-const roles = {
-  GESTOR: "Gestor",
-  COMERCIAL: "Comercial",
-  SECRETARIA: "Secretaria",
-};
+
 export const forms: Record<
   string,
   { title: string; create?: string; fields: Field[]; fixed?: boolean }
@@ -248,7 +268,11 @@ export const forms: Record<
         "Perfil",
         "select",
         false,
-        { COMERCIAL: "Comercial", SECRETARIA: "Secretaria" },
+        {
+          COMERCIAL: "Comercial",
+          SECRETARIA: "Secretaria",
+          VISUALIZACAO: "Visualização",
+        },
       ],
       [
         "active",
@@ -256,20 +280,6 @@ export const forms: Record<
         "select",
         false,
         { true: "Ativo", false: "Inativo" },
-      ],
-    ],
-  },
-  permissions: {
-    title: "Permissões por perfil",
-    fields: [
-      ["role", "Perfil", "readonly", false, roles],
-      ["module", "Módulo", "readonly"],
-      [
-        "access",
-        "Acesso",
-        "select",
-        false,
-        { NENHUM: "Sem acesso", VER: "Consultar", EDITAR: "Editar" },
       ],
     ],
   },

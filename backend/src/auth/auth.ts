@@ -18,12 +18,19 @@ import { IsEmail, IsString, MinLength } from "class-validator";
 import { Role } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma.service";
+import { Area, effective, Matrix } from "./areas";
 export class LoginDto {
   @IsEmail() email!: string;
   @IsString() @MinLength(8) password!: string;
 }
-export type Actor = { id: string; email: string; name: string; role: Role };
-export const RequireAccess = (module: string, write = false) =>
+export type Actor = {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  access: Matrix;
+};
+export const RequireAccess = (module: Area, write = false) =>
   SetMetadata("access", { module, write });
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -54,6 +61,7 @@ export class AuthGuard implements CanActivate {
         active: true,
         invitationPending: true,
         sessionVersion: true,
+        areaAccess: true,
       },
     });
     if (
@@ -67,16 +75,15 @@ export class AuthGuard implements CanActivate {
       email: user.email,
       name: user.name,
       role: user.role,
+      access: effective(user),
     };
-    const rule = this.reflector.get<{ module: string; write: boolean }>(
+    const rule = this.reflector.get<{ module: Area; write: boolean }>(
       "access",
       ctx.getHandler(),
     );
-    if (rule && user.role !== "GESTOR") {
-      const p = await this.db.permission.findUnique({
-        where: { role_module: { role: user.role, module: rule.module } },
-      });
-      if (!p || p.access === "NENHUM" || (rule.write && p.access !== "EDITAR"))
+    if (rule) {
+      const level = req.user.access[rule.module];
+      if (!level || level === "NENHUM" || (rule.write && level !== "EDITAR"))
         throw new ForbiddenException();
     }
     return true;

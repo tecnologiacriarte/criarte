@@ -20,6 +20,7 @@ import {
 import { createHash, randomBytes } from "node:crypto";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma.service";
+import { areas, effective, parseMatrix, presets } from "./areas";
 import { GmailService } from "./gmail";
 import type { Actor } from "./auth";
 
@@ -132,10 +133,21 @@ export class TeamService {
           (!active && input.active !== "false" && input.active !== false)
         )
           throw new BadRequestException("Confira os dados do usuário.");
-        if (role !== Role.COMERCIAL && role !== Role.SECRETARIA)
+        if (
+          role !== Role.COMERCIAL &&
+          role !== Role.SECRETARIA &&
+          role !== Role.VISUALIZACAO
+        )
           throw new BadRequestException(
-            "Escolha o perfil Comercial ou Secretaria.",
+            "Escolha Comercial, Secretaria ou Visualização.",
           );
+        const previous = current ? effective(current) : null;
+        const areaAccess =
+          !resend && input.areaAccess !== undefined
+            ? parseMatrix(input.areaAccess)
+            : previous && current?.role === role
+              ? previous
+              : presets[role];
         const invitationPending =
           !current || current.invitationPending || email !== current.email;
         const send =
@@ -146,11 +158,13 @@ export class TeamService {
           current &&
           (email !== current.email ||
             current.role !== role ||
-            current.active !== active);
+            current.active !== active ||
+            areas.some((a) => areaAccess[a] !== previous?.[a]));
         const data = {
           name,
           email,
           role: role as Role,
+          areaAccess,
           active,
           invitationPending,
           ...(invalidate

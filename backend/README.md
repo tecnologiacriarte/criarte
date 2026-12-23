@@ -130,12 +130,12 @@ O comando gera o Prisma Client e compila o NestJS em `backend/dist`. Para inicia
 | `POST` | `/api/auth/reset-password` | Público. Recebe `email`, `code` de seis dígitos como texto e `password`. |
 | `POST` | `/api/auth/login` | Público; recebe `email` e `password`. |
 | `GET` | `/api/auth/me` | Autenticado. |
-| `GET` | `/api/crm/contacts` | Permissão de consulta no CRM. |
-| `POST` | `/api/crm/contacts` | Permissão de edição no CRM. |
-| `GET` | `/api/crm/stages` | Permissão de consulta no CRM. |
-| `GET` | `/api/crm/groups` | Permissão de consulta no CRM. |
-| `GET` | `/api/admin/classrooms` | Permissão de consulta no Administrativo. |
-| `GET` | `/api/admin/products` | Permissão de consulta no Administrativo. |
+| `GET` | `/api/crm/contacts` | Consulta em Contatos. |
+| `POST` | `/api/crm/contacts` | Edição em Contatos. |
+| `GET` | `/api/crm/stages` | Consulta no Funil. |
+| `GET` | `/api/crm/groups` | Consulta em Contatos. |
+| `GET` | `/api/admin/classrooms` | Consulta em Cadastros. |
+| `GET` | `/api/admin/products` | Consulta em Cadastros. |
 
 O login retorna `accessToken` e os dados do usuário. As chamadas autenticadas usam o cabeçalho `Authorization: Bearer <accessToken>`. O servidor verifica se o usuário está ativo e consulta as permissões atuais no banco.
 
@@ -157,7 +157,21 @@ O código dura dez minutos, admite cinco tentativas e perde a validade após a t
 
 ## Equipe e convites
 
-Somente a conta ativa com perfil `GESTOR` e e-mail definido em `ADMIN_EMAIL` recebe as listas de usuários e permissões e pode alterá-las. A diretora não pode desativar a própria conta. A equipe pode receber os perfis Comercial e Secretaria.
+Somente a conta ativa com perfil `GESTOR` e e-mail definido em `ADMIN_EMAIL` recebe as listas de usuários e permissões e pode alterá-las. A diretora não pode desativar a própria conta.
+
+Em **Usuários e permissões**, escolha **Editar** ou **Novo usuário**. Selecione um perfil, ajuste os níveis por área e salve. As alterações de acesso encerram a sessão anterior do usuário. A migração mantém os níveis anteriores de CRM e Administrativo para contas existentes. Para aplicar os novos padrões a uma delas, use **Restaurar padrão do perfil** e salve.
+
+| Área | Comercial | Secretaria | Visualização |
+| --- | --- | --- | --- |
+| Atendimento (Conversas e Lembretes) | Editar | Editar | Só ver |
+| Contatos | Editar | Só ver | Só ver |
+| Funil | Editar | Sem acesso | Só ver |
+| Agenda | Editar | Editar | Só ver |
+| Cadastros | Sem acesso | Editar | Só ver |
+| Vendas e contratos | Sem acesso | Editar | Só ver |
+| Dashboard | Só ver | Só ver | Só ver |
+
+O Dashboard exibe apenas indicadores das áreas permitidas. Editar permite salvar uma anotação pessoal. Campos de seleção em áreas autorizadas podem exibir os nomes de contatos, alunos e produtos necessários aos registros, sem liberar a ficha completa. Mover um contato entre etapas exige edição no Funil.
 
 Ao criar uma conta ativa ou trocar o e-mail, o sistema envia um link de uso único válido por 24 horas. `WEB_ORIGIN` deve apontar para a URL pública do frontend. O frontend extrai o convite do fragmento da URL e envia `token` e `password` para `POST /api/auth/accept-invitation`. O reenvio invalida o link anterior. Uma falha de envio mantém o cadastro pendente para nova tentativa.
 

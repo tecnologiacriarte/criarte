@@ -10,35 +10,20 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { Prisma, Access } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { isUUID, isISO8601 } from "class-validator";
 import { TeamService } from "./auth/invitations";
 import { AuthGuard, Actor } from "./auth/auth";
 import { PrismaService } from "./prisma.service";
 
-const crm = [
-  "contacts",
-  "children",
-  "groups",
-  "stages",
-  "messages",
-  "reminders",
-  "events",
-];
-const admin = [
-  "students",
-  "teachers",
-  "classrooms",
-  "products",
-  "sales",
-  "contracts",
-];
+import { resources, presets, effective } from "./auth/areas";
 const publicUser = {
   id: true,
   name: true,
   email: true,
   role: true,
   active: true,
+  areaAccess: true,
   invitationPending: true,
   invitationSentAt: true,
   invitationExpiresAt: true,
@@ -87,79 +72,128 @@ export class WorkspaceController {
     private db: PrismaService,
     private team: TeamService,
   ) {}
-  private async access(user: Actor) {
-    const permissions = await this.db.permission.findMany({
-      where: { role: user.role },
-    });
-    const level = (module: string) =>
-      user.role === "GESTOR"
-        ? "EDITAR"
-        : (permissions.find((p) => p.module === module)?.access ?? "NENHUM");
-    return { crm: level("CRM"), admin: level("ADMINISTRATIVO") };
-  }
+
   @Get()
   async load(@Req() req: { user: Actor }) {
     const user = req.user,
-      access = await this.access(user);
+      access = user.access,
+      db = this.db;
     const result: Record<string, unknown> = { user, access };
-    const db = this.db;
-    if (access.crm !== "NENHUM") {
-      const [contacts, children, groups, stages, messages, reminders, events] =
-        await db.$transaction([
-          db.contact.findMany({
-            include: { groups: { select: { id: true } } },
-            orderBy: { name: "asc" },
-          }),
-          db.child.findMany(),
-          db.contactGroup.findMany({ orderBy: { name: "asc" } }),
-          db.stage.findMany({ orderBy: { position: "asc" } }),
-          db.message.findMany({ orderBy: { createdAt: "asc" } }),
-          db.reminder.findMany({ orderBy: { dueAt: "asc" } }),
-          db.calendarEvent.findMany({ orderBy: { startsAt: "asc" } }),
-        ]);
-      Object.assign(result, {
-        contacts: contacts.map((c) => ({
-          ...c,
-          groups: c.groups.map((g) => g.id),
-        })),
-        children,
-        groups,
-        stages,
-        messages,
-        reminders,
-        events,
+    if (access.dashboard !== "NENHUM") {
+      const profile = await db.user.findUniqueOrThrow({
+        where: { id: user.id },
+        select: { dashboardNote: true },
+      });
+      result.dashboardNote = profile.dashboardNote;
+    }
+    const funnel = access.funil !== "NENHUM";
+    const service = access.atendimento !== "NENHUM";
+    const agenda = access.agenda !== "NENHUM";
+    const referencedContacts = new Set<string>();
+    if (service) {
+      const messages = await db.message.findMany({
+        orderBy: { createdAt: "asc" },
+      });
+      const reminders = await db.reminder.findMany({
+        orderBy: { dueAt: "asc" },
+      });
+      result.messages = messages;
+      result.reminders = reminders;
+      for (const m of messages) referencedContacts.add(m.contactId);
+      for (const r of reminders)
+        if (r.targetType === "contacts") referencedContacts.add(r.targetId);
+    }
+    if (agenda) {
+      const events = await db.calendarEvent.findMany({
+        orderBy: { startsAt: "asc" },
+      });
+      result.events = events;
+      for (const e of events)
+        if (e.contactId) referencedContacts.add(e.contactId);
+    }
+    if (funnel)
+      result.stages = await db.stage.findMany({ orderBy: { position: "asc" } });
+    if (access.contatos !== "NENHUM") {
+      const contacts = await db.contact.findMany({
+        include: { groups: { select: { id: true } } },
+        orderBy: { name: "asc" },
+      });
+      result.contacts = contacts.map(({ stageId, ...c }) => ({
+        ...c,
+        ...(funnel ? { stageId } : {}),
+        groups: c.groups.map((g) => g.id),
+      }));
+      result.children = await db.child.findMany();
+      result.groups = await db.contactGroup.findMany({
+        orderBy: { name: "asc" },
+      });
+    } else if (funnel || agenda || service) {
+      // Somente referências usadas nos outros módulos. Sem telefone, grupos ou crianças.
+      result.contactOptions = await db.contact.findMany({
+        where:
+          funnel ||
+          access.atendimento === "EDITAR" ||
+          access.agenda === "EDITAR"
+            ? {}
+            : { id: { in: [...referencedContacts] } },
+        select: { id: true, name: true, stageId: funnel },
+        orderBy: { name: "asc" },
       });
     }
-    if (access.admin !== "NENHUM") {
-      const [students, teachers, classrooms, products, sales, contracts] =
-        await db.$transaction([
-          db.student.findMany({ orderBy: { name: "asc" } }),
-          db.teacher.findMany(),
-          db.classroom.findMany({
-            include: { teachers: { select: { id: true } } },
-            orderBy: { name: "asc" },
-          }),
-          db.product.findMany(),
-          db.sale.findMany({ orderBy: { soldAt: "desc" } }),
-          db.contract.findMany({ orderBy: { createdAt: "desc" } }),
-        ]);
-      Object.assign(result, {
-        students,
-        teachers,
-        classrooms: classrooms.map((c) => ({
-          ...c,
-          teachers: c.teachers.map((t) => t.id),
-        })),
-        products,
-        sales,
-        contracts,
+    if (access.cadastros !== "NENHUM") {
+      result.students = await db.student.findMany({ orderBy: { name: "asc" } });
+      result.teachers = await db.teacher.findMany();
+      const rooms = await db.classroom.findMany({
+        include: { teachers: { select: { id: true } } },
+        orderBy: { name: "asc" },
       });
+      result.classrooms = rooms.map((c) => ({
+        ...c,
+        teachers: c.teachers.map((t) => t.id),
+      }));
+      result.products = await db.product.findMany();
+    }
+    if (access.vendas !== "NENHUM") {
+      const sales = await db.sale.findMany({ orderBy: { soldAt: "desc" } });
+      const contracts = await db.contract.findMany({
+        orderBy: { createdAt: "desc" },
+      });
+      result.sales = sales;
+      result.contracts = contracts;
+      if (access.cadastros === "NENHUM") {
+        result.studentOptions = await db.student.findMany({
+          where:
+            access.vendas === "EDITAR"
+              ? {}
+              : {
+                  id: {
+                    in: [
+                      ...contracts.map((c) => c.studentId),
+                      ...sales.flatMap((s) =>
+                        s.studentId ? [s.studentId] : [],
+                      ),
+                    ],
+                  },
+                },
+          select: { id: true, name: true },
+        });
+        result.productOptions = await db.product.findMany({
+          where:
+            access.vendas === "EDITAR"
+              ? {}
+              : { id: { in: sales.map((s) => s.productId) } },
+          select: { id: true, name: true, price: access.vendas === "EDITAR" },
+        });
+      }
     }
     if (this.team.isMaster(user)) {
-      result.users = await db.user.findMany({ select: publicUser });
-      result.permissions = await db.permission.findMany({
-        where: { role: { not: "GESTOR" } },
+      const users = await db.user.findMany({
+        select: publicUser,
+        orderBy: { name: "asc" },
       });
+      result.users = users.map((u) => ({ ...u, areaAccess: effective(u) }));
+      const { GESTOR, ...staff } = presets;
+      result.presets = staff;
     }
     return result;
   }
@@ -171,20 +205,21 @@ export class WorkspaceController {
     @Body() b: Input,
   ) {
     const user = req.user;
-    const access = await this.access(user);
-    if (
-      !(crm.includes(resource)
-        ? access.crm === "EDITAR"
-        : admin.includes(resource)
-          ? access.admin === "EDITAR"
-          : this.team.isMaster(user))
-    )
-      throw new ForbiddenException();
+
+    const access = user.access;
+    const move = resource === "contacts" && b?.action === "move";
+    if (resource === "users") {
+      if (!this.team.isMaster(user)) throw new ForbiddenException();
+    } else {
+      const area = move ? "funil" : resources[resource];
+      if (!area || access[area] !== "EDITAR") throw new ForbiddenException();
+    }
     if (!b || typeof b !== "object" || Array.isArray(b))
       return invalid("dados");
     const { text, id, ids, choice, date, integer } = fields(b);
     const key = b.id ? id("id") : undefined;
     const where = { id: key };
+    if (move && !key) return invalid("id");
     const remove = b.action === "delete";
     if (remove && !key) return invalid("id");
     try {
@@ -200,7 +235,19 @@ export class WorkspaceController {
               );
           };
           switch (resource) {
+            case "dashboard": {
+              if (typeof b.note !== "string" || b.note.length > 1000)
+                return invalid("anotação");
+              return db.user.update({
+                where: { id: user.id },
+                data: { dashboardNote: b.note.trim() },
+                select: { id: true },
+              });
+            }
             case "contacts": {
+              if (!move && b.stageId !== undefined && access.funil !== "EDITAR")
+                throw new ForbiddenException();
+
               if (remove) {
                 await checkReminders("contacts");
                 if (
@@ -223,7 +270,9 @@ export class WorkspaceController {
                 name: text("name"),
                 phone: b.phone ? text("phone", 32) : null,
                 kind: choice("kind", ["LEAD", "CLIENTE"] as const),
-                stageId: b.stageId ? id("stageId") : null,
+                ...(b.stageId !== undefined
+                  ? { stageId: b.stageId ? id("stageId") : null }
+                  : {}),
               };
               const groups = ids("groups");
               return key
@@ -326,6 +375,11 @@ export class WorkspaceController {
                 ] as const),
                 targetId = id("targetId");
               const target = { where: { id: targetId } };
+              if (
+                (targetType === "groups" && access.contatos === "NENHUM") ||
+                (targetType === "stages" && access.funil === "NENHUM")
+              )
+                throw new ForbiddenException();
               if (targetType === "contacts")
                 await db.contact.findUniqueOrThrow(target);
               else if (targetType === "groups")
@@ -437,17 +491,6 @@ export class WorkspaceController {
                   templateVersion: "1",
                   content: text("content", 50000),
                 },
-              });
-            }
-            case "permissions": {
-              if (!key || remove) return invalid("id");
-              const permission = await db.permission.findUniqueOrThrow({
-                where,
-              });
-              if (permission.role === "GESTOR") throw new ForbiddenException();
-              return db.permission.update({
-                where,
-                data: { access: choice("access", Object.values(Access)) },
               });
             }
             default:

@@ -1,3 +1,5 @@
+import { AccessMatrix } from "./AccessMatrix";
+import { pageAreas, type Matrix } from "./data";
 import { useEffect, useState, type FormEvent } from "react";
 import { forms, request, type Data, type Field, type Row } from "./data";
 const money = (n: number) =>
@@ -23,31 +25,68 @@ type Props = {
   logout: (message?: string) => void;
 };
 
-function Overview({ rows }: { rows: Data["rows"] }) {
+function Overview({
+  data,
+  save,
+  busy,
+}: {
+  data: Data;
+  save: (body: object) => Promise<void>;
+  busy: boolean;
+}) {
+  const rows = data.rows;
+  const [note, setNote] = useState(data.dashboardNote || "");
   const [period, setPeriod] = useState(local().slice(0, 7));
   const sales = rows.sales?.filter((r) => String(r.soldAt).startsWith(period));
   const pending = rows.reminders?.filter((r) => !r.completedAt);
   const upcoming = rows.events?.filter(
     (e) => Date.parse(String(e.endsAt)) >= Date.now(),
   );
+
   const kpis = [
-    ...(pending
-      ? [
-          [rows.contacts.length, "Contatos", "contatos"],
-          [pending.length, "Lembretes pendentes", "lembretes"],
-        ]
+    ...(rows.groups ? [[rows.contacts.length, "Contatos", "contatos"]] : []),
+    ...(pending ? [[pending.length, "Lembretes pendentes", "lembretes"]] : []),
+    ...(rows.classrooms
+      ? [[rows.students.length, "Alunos matriculados", "cadastros"]]
       : []),
-    ...(sales
-      ? [
-          [rows.students.length, "Alunos matriculados", "cadastros"],
-          [total(sales), "Vendas no mês selecionado", "vendas"],
-        ]
-      : []),
+    ...(sales ? [[total(sales), "Vendas no mês selecionado", "vendas"]] : []),
   ];
   return (
     <div className="flow">
-      {!kpis.length && (
-        <p>Seu perfil ainda não tem acesso aos módulos. Procure a gestão.</p>
+      {data.access.dashboard === "EDITAR" ? (
+        <form
+          className="card form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save({ note });
+          }}
+        >
+          <label>
+            Anotação pessoal
+            <textarea
+              value={note}
+              rows={2}
+              maxLength={1000}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </label>
+          <button
+            className="btn sm"
+            disabled={busy || note.trim() === (data.dashboardNote || "")}
+          >
+            Salvar anotação
+          </button>
+        </form>
+      ) : (
+        data.dashboardNote && (
+          <section className="card">
+            <h3>Anotação pessoal</h3>
+            <p className="preserve">{data.dashboardNote}</p>
+          </section>
+        )
+      )}
+      {!kpis.length && !upcoming && !rows.stages && (
+        <p>Sem indicadores disponíveis para as áreas autorizadas.</p>
       )}
       <div className="grid g4">
         {kpis.map(([n, label, link]) => (
@@ -59,91 +98,96 @@ function Overview({ rows }: { rows: Data["rows"] }) {
       </div>
       <div className="grid g2">
         {upcoming && (
-          <>
-            <section className="card">
-              <h3>Próximos compromissos</h3>
-              {upcoming.slice(0, 6).map((e) => (
-                <a className="record" key={e.id} href="#agenda">
-                  {e.title}
-                  <small>{when(String(e.startsAt))}</small>
-                </a>
-              ))}
-              {!upcoming.length && <p>Nenhum compromisso agendado.</p>}
-            </section>
-            <section className="card">
-              <h3>Próximos retornos</h3>
-              {pending.slice(0, 6).map((r) => (
-                <a className="record" href="#lembretes" key={r.id}>
-                  {r.description}
-                  <small>{when(String(r.dueAt))}</small>
-                </a>
-              ))}
-              {!pending.length && <p>Tudo em dia.</p>}
-            </section>
-            <section className="card">
-              <h3>Funil de matrículas</h3>
-              {[...rows.stages, { name: "Sem etapa", id: "" }].map((s) => (
-                <a key={s.id} className="record" href="#funil">
-                  {s.name}
-                  <b>
-                    {rows.contacts.filter((c) => c.stageId === s.id).length}
-                  </b>
-                </a>
-              ))}
-            </section>
-            <section className="card">
-              <h3>Grupos</h3>
-              {rows.groups.map((g) => (
-                <a key={g.id} href="#contatos" className="record">
-                  {g.name}
-                  <b>
-                    {
-                      rows.contacts.filter((c) => c.groups.includes(g.id))
-                        .length
-                    }
-                  </b>
-                </a>
-              ))}
-              {!rows.groups.length && <p>Nenhum grupo cadastrado.</p>}
-            </section>
-          </>
-        )}
+          <section className="card">
+            <h3>Próximos compromissos</h3>
+            {upcoming.slice(0, 6).map((e) => (
+              <a className="record" key={e.id} href="#agenda">
+                {e.title}
+                <small>{when(String(e.startsAt))}</small>
+              </a>
+            ))}
+            {!upcoming.length && <p>Nenhum compromisso agendado.</p>}
+          </section>
+        )}{" "}
+        {pending && (
+          <section className="card">
+            <h3>Próximos retornos</h3>
+            {pending.slice(0, 6).map((r) => (
+              <a className="record" href="#lembretes" key={r.id}>
+                {r.description}
+                <small>{when(String(r.dueAt))}</small>
+              </a>
+            ))}
+            {!pending.length && <p>Tudo em dia.</p>}
+          </section>
+        )}{" "}
+        {rows.stages && (
+          <section className="card">
+            <h3>Funil de matrículas</h3>
+            {[...rows.stages, { name: "Sem etapa", id: "" }].map((s) => (
+              <a key={s.id} className="record" href="#funil">
+                {s.name}
+                <b>
+                  {
+                    (rows.contacts || rows.contactOptions).filter(
+                      (c) => c.stageId === s.id,
+                    ).length
+                  }
+                </b>
+              </a>
+            ))}
+          </section>
+        )}{" "}
+        {rows.groups && (
+          <section className="card">
+            <h3>Grupos</h3>
+            {rows.groups.map((g) => (
+              <a key={g.id} href="#contatos" className="record">
+                {g.name}
+                <b>
+                  {rows.contacts.filter((c) => c.groups.includes(g.id)).length}
+                </b>
+              </a>
+            ))}
+            {!rows.groups.length && <p>Nenhum grupo cadastrado.</p>}
+          </section>
+        )}{" "}
+        {rows.classrooms && (
+          <section className="card">
+            <h3>Ocupação das turmas</h3>
+            {rows.classrooms.map((c) => (
+              <a className="record" href="#cadastros" key={c.id}>
+                {c.name}
+                <small>
+                  {rows.students.filter((r) => r.classroomId === c.id).length}{" "}
+                  de {c.capacity} vagas
+                </small>
+              </a>
+            ))}
+            {!rows.classrooms.length && (
+              <p>Cadastre as turmas para acompanhar as vagas.</p>
+            )}
+          </section>
+        )}{" "}
         {sales && (
-          <>
-            <section className="card">
-              <h3>Ocupação das turmas</h3>
-              {rows.classrooms.map((c) => (
-                <a className="record" href="#cadastros" key={c.id}>
-                  {c.name}
-                  <small>
-                    {rows.students.filter((r) => r.classroomId === c.id).length}{" "}
-                    de {c.capacity} vagas
-                  </small>
-                </a>
-              ))}
-              {!rows.classrooms.length && (
-                <p>Cadastre as turmas para acompanhar as vagas.</p>
-              )}
-            </section>
-            <section className="card">
-              <div className="tools">
-                <h3>Vendas por produto</h3>
-                <input
-                  type="month"
-                  aria-label="Mês"
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                />
+          <section className="card">
+            <div className="tools">
+              <h3>Vendas por produto</h3>
+              <input
+                type="month"
+                aria-label="Mês"
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
+              />
+            </div>
+            {(rows.products || rows.productOptions).map((p) => (
+              <div className="record" key={p.id}>
+                {p.name}
+                <b>{total(sales.filter((s) => s.productId === p.id))}</b>
               </div>
-              {rows.products.map((p) => (
-                <div className="record" key={p.id}>
-                  {p.name}
-                  <b>{total(sales.filter((s) => s.productId === p.id))}</b>
-                </div>
-              ))}
-              {!sales.length && <p>Sem vendas neste período.</p>}
-            </section>
-          </>
+            ))}
+            {!sales.length && <p>Sem vendas neste período.</p>}
+          </section>
         )}
       </div>
     </div>
@@ -151,7 +195,15 @@ function Overview({ rows }: { rows: Data["rows"] }) {
 }
 
 export function Workspace({ data, page, token, refresh, logout }: Props) {
-  const { rows, access, user } = data;
+  const { access, user } = data;
+  const rows = { ...data.rows };
+  rows.contacts ??= rows.contactOptions;
+  rows.students ??= rows.studentOptions;
+  rows.products ??= rows.productOptions;
+  rows.children ??= [];
+  const [matrix, setMatrix] = useState<Matrix>();
+  const [profile, setProfile] = useState("COMERCIAL");
+
   const tabs = page.slice(4);
   const [resource, setResource] = useState(tabs[0]);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -169,12 +221,32 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     if (editing)
       document.getElementById("editor")?.scrollIntoView({ block: "nearest" });
   }, [editing]);
-  if (!resource) return <Overview rows={rows} />;
+
+  if (!resource)
+    return (
+      <>
+        {notice && <span role="status">{notice}</span>}
+        {error && <p role="alert">{error}</p>}
+        <Overview
+          data={data}
+          busy={busy}
+          save={(body) => save(body, "dashboard")}
+        />
+      </>
+    );
   const config = forms[resource];
   const records = rows[resource] || [];
+
   const writable =
-    page[2] === "Gestão" ||
-    (page[2] === "Administrativo" ? access.admin : access.crm) === "EDITAR";
+    resource === "users"
+      ? !!data.rows.users
+      : access[pageAreas[page[0]]] === "EDITAR";
+  const visibleFields = config.fields.filter(
+    ([key]) => key !== "stageId" || access.funil !== "NENHUM",
+  );
+  const editFields = visibleFields.filter(
+    ([key]) => key !== "stageId" || access.funil === "EDITAR",
+  );
   const lookup = (table: string, id: string) =>
     rows[table]?.find((r) => r.id === id);
   const label = (table: string, id: string) =>
@@ -201,6 +273,12 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     setQuantity(1);
     setError("");
     setNotice("");
+
+    if (resource === "users") {
+      const role = String(r.role || "COMERCIAL");
+      setProfile(role);
+      setMatrix(data.permissions[r.id] || data.presets?.[role]);
+    }
     setEditing(r);
   }
   async function save(body: object, table = resource) {
@@ -228,7 +306,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
     const body: Record<string, unknown> = { id: editing?.id };
-    for (const [k, , type] of config.fields) {
+    for (const [k, , type] of editFields) {
       if (type === "readonly") continue;
       const raw = String(fields.get(k) || "");
       body[k] =
@@ -238,6 +316,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             ? new Date(raw).toISOString()
             : raw;
     }
+    if (resource === "users") body.areaAccess = matrix;
     void save(body);
   }
   const input = ([k, title, type = "text", optional, choices]: Field) => {
@@ -255,6 +334,8 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
       required: !optional,
     };
     const table = type === "target" ? target : type;
+    if (type === "target" && !rows[table])
+      return <p key={k}>Escolha um destino disponível.</p>;
     if (type === "readonly")
       return (
         <div key={k}>
@@ -288,17 +369,23 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             {...props}
             onChange={(e) => {
               const v = e.target.value;
+              if (k === "role") {
+                setProfile(v);
+                setMatrix(data.presets?.[v]);
+              }
               if (k === "targetType") setTarget(v);
               if (k === "studentId") setStudent(v);
               if (k === "productId") setProduct(v);
             }}
           >
             {choices ? (
-              Object.entries(choices).map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))
+              Object.entries(choices)
+                .filter(([v]) => k !== "targetType" || !!rows[v])
+                .map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))
             ) : (
               <>
                 <option value="">
@@ -367,7 +454,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
       return false;
     if (filter && resource === "sales" && !String(r.soldAt).startsWith(filter))
       return false;
-    return config.fields.some((f) =>
+    return visibleFields.some((f) =>
       display(r, f).toLowerCase().includes(search.toLowerCase()),
     );
   });
@@ -425,7 +512,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             {r.active === "true" ? "Desativar" : "Reativar"}
           </button>
         )}
-        {!["permissions", "users"].includes(resource) && (
+        {resource !== "users" && (
           <button
             className="btn ghost sm"
             onClick={() => {
@@ -555,8 +642,15 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 : "A pessoa receberá um convite por e-mail para definir a própria senha. Contas inativas só recebem o convite ao serem ativadas."}
             </p>
           )}
-          <div className="grid g2">{config.fields.map(input)}</div>
-          {studentRow && (
+          <div className="grid g2">{editFields.map(input)}</div>
+          {resource === "users" && matrix && (
+            <AccessMatrix
+              value={matrix}
+              onChange={setMatrix}
+              restore={() => setMatrix(data.presets?.[profile])}
+            />
+          )}
+          {studentRow && rows.classrooms && (
             <p>
               {studentRow.name} · {studentRow.guardian} ·{" "}
               {label("classrooms", String(studentRow.classroomId))}
@@ -649,7 +743,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           <table>
             <thead>
               <tr>
-                {config.fields.map((f) => (
+                {visibleFields.map((f) => (
                   <th key={f[0]}>{f[1]}</th>
                 ))}
                 <th>Detalhes</th>
@@ -658,7 +752,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             <tbody>
               {matches.map((r) => (
                 <tr key={r.id}>
-                  {config.fields.map((f) => (
+                  {visibleFields.map((f) => (
                     <td key={f[0]}>
                       {f[0] === "content" ? (
                         <details>

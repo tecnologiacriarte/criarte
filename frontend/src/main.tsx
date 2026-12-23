@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Workspace } from "./Workspace";
+import { pageAreas } from "./data";
 import { Recovery } from "./Recovery";
 import { pages, request, api, sessionKey, type Data } from "./data";
 import { brand } from "./config/brand";
@@ -59,8 +60,13 @@ function School({
   refresh: () => Promise<void>;
 }) {
   const [route, setRoute] = useState(location.hash.slice(1));
-  const available = pages.filter((p) => !p[4] || data.rows[p[4]]);
-  const current = available.find((p) => p[0] === route) || pages[0];
+  const available = pages.filter(([id]) =>
+    id === "usuarios"
+      ? !!data.rows.users
+      : ["VER", "EDITAR"].includes(data.access[pageAreas[id]]),
+  );
+  const current = available.find((p) => p[0] === route) ||
+    available[0] || ["blocked", "Sem áreas disponíveis", "Acesso"];
 
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -99,8 +105,8 @@ function School({
         <aside className="side" id="sidebar" aria-label="Menu principal">
           <a
             className="brand"
-            href="#dashboard"
-            aria-label="Criarte — visão geral"
+            href={"#" + (available[0]?.[0] || "")}
+            aria-label="Criarte — início"
           >
             <img
               className="brand-logo"
@@ -201,14 +207,20 @@ function School({
             </span>
           </div>
           <main className="main" id="main" tabIndex={-1}>
-            <Workspace
-              key={current[0]}
-              data={data}
-              token={token}
-              page={current}
-              refresh={refresh}
-              logout={onExit}
-            />
+            {!available.length ? (
+              <p className="card">
+                Peça à direção acesso às áreas necessárias para o seu trabalho.
+              </p>
+            ) : (
+              <Workspace
+                key={current[0]}
+                data={data}
+                token={token}
+                page={current}
+                refresh={refresh}
+                logout={onExit}
+              />
+            )}
           </main>
           <footer className="workspace-footer">
             <span>Escola Criarte</span>

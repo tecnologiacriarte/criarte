@@ -10,6 +10,7 @@ enum Role {
   GESTOR
   COMERCIAL
   SECRETARIA
+  VISUALIZACAO
 }
 enum Access {
   EDITAR
@@ -22,6 +23,8 @@ enum ContactKind {
 }
 model User {
   id String @id @default(uuid())
+  areaAccess Json?
+  dashboardNote String @default("")
   email String @unique
   name String
   passwordHash String

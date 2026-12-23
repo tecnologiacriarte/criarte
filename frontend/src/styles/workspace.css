@@ -370,3 +370,14 @@ td b { font-weight: 600; }
 .login-form .success {background:var(--leaf2); border-color:var(--leaf)}
 .login-form .security-code {letter-spacing:6px; font-size:20px; text-align:center}
 .login-card .login-description {overflow-wrap:anywhere}
+.area-matrix {border:1px solid var(--line); border-radius:12px; padding:18px; margin:8px 0}
+.area-matrix .tools {justify-content:space-between}
+.area-matrix h3 {margin:0}
+.area-matrix p {margin:10px 0}
+.area-row {display:flex; justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0;font-size:13px;flex-wrap:wrap}
+.area-row>div {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;width:min(100%,380px);border-radius:9px;background:var(--bg);padding:4px}
+.area-row label {position:relative;cursor:pointer}
+.area-row label span {display:block;text-align:center;border:1px solid transparent;border-radius:6px;padding:9px 2px;font-size:12px;color:var(--mute)}
+.area-row input[type=radio] {position:absolute;opacity:0;width:1px;height:1px;padding:0}
+.area-row input:checked+span {background:var(--panel);border-color:var(--brand-link);color:var(--brand-link);font-weight:700}
+.area-row input:focus-visible+span {outline:2px solid var(--brand-link);outline-offset:1px}
