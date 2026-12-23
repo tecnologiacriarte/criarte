@@ -9,6 +9,7 @@ import { iconPaths } from "./config/icons";
 import "./styles/theme.css";
 import "./styles/prototype.css";
 import "./styles/workspace.css";
+import "./styles/school.css";
 
 type Theme = "light" | "dark";
 type ThemeToggleProps = { theme: Theme; onToggle: () => void };
@@ -65,7 +66,7 @@ function School({
       ? !!data.rows.users
       : ["VER", "EDITAR"].includes(data.access[pageAreas[id]]),
   );
-  const current = available.find((p) => p[0] === route) ||
+  const current = available.find((p) => p[0] === route.split("/")[0]) ||
     available[0] || ["blocked", "Sem áreas disponíveis", "Acesso"];
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -213,7 +214,7 @@ function School({
               </p>
             ) : (
               <Workspace
-                key={current[0]}
+                key={route}
                 data={data}
                 token={token}
                 page={current}

@@ -7,7 +7,10 @@ export class AdminController {
   constructor(private db: PrismaService) {}
   @Get("classrooms") @RequireAccess("cadastros") async classrooms() {
     const rows = await this.db.classroom.findMany({
-      include: { _count: { select: { students: true } }, teachers: true },
+      include: {
+        _count: { select: { students: { where: { status: "MATRICULADO" } } } },
+        teachers: true,
+      },
     });
     return rows.map((r) => ({
       ...r,

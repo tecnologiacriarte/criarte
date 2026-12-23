@@ -1,0 +1,13 @@
+CREATE TYPE "StudentStatus" AS ENUM ('MATRICULADO','FORMADO','SAIU');
+ALTER TABLE "Student" ADD COLUMN "status" "StudentStatus" NOT NULL DEFAULT 'MATRICULADO';
+ALTER TABLE "Classroom" ADD COLUMN "shift" TEXT;
+ALTER TABLE "Contact" ADD COLUMN "source" TEXT;
+ALTER TABLE "CalendarEvent" ADD COLUMN "calendar" TEXT NOT NULL DEFAULT 'GERAL';
+ALTER TABLE "Message" ADD COLUMN "readAt" TIMESTAMP(3);
+CREATE TABLE "StageEntry" (
+ "id" TEXT PRIMARY KEY,
+ "stageId" TEXT NOT NULL,
+ "stageName" TEXT NOT NULL,
+ "enteredAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "StageEntry_enteredAt_idx" ON "StageEntry"("enteredAt");

@@ -1,9 +1,16 @@
 import { Req, Controller, Get, Post, Body, UseGuards } from "@nestjs/common";
-import { IsString, IsOptional, IsEnum, MinLength } from "class-validator";
+import {
+  IsString,
+  IsOptional,
+  IsEnum,
+  MinLength,
+  MaxLength,
+} from "class-validator";
 import { ContactKind } from "@prisma/client";
 import { PrismaService } from "../prisma.service";
 import { Actor, AuthGuard, RequireAccess } from "../auth/auth";
 class ContactDto {
+  @IsOptional() @IsString() @MaxLength(160) source?: string;
   @IsString() @MinLength(1) name!: string;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsEnum(ContactKind) kind?: ContactKind;

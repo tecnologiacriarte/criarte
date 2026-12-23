@@ -1,3 +1,12 @@
+import { Overview, SalesMetrics, activeIn, Stats, isoDay } from "./Overview";
+import {
+  Calendar,
+  Inbox,
+  ContractFields,
+  printContract,
+  family,
+} from "./SchoolViews";
+import { statuses } from "./data";
 import { AccessMatrix } from "./AccessMatrix";
 import { pageAreas, type Matrix } from "./data";
 import { useEffect, useState, type FormEvent } from "react";
@@ -25,175 +34,6 @@ type Props = {
   logout: (message?: string) => void;
 };
 
-function Overview({
-  data,
-  save,
-  busy,
-}: {
-  data: Data;
-  save: (body: object) => Promise<void>;
-  busy: boolean;
-}) {
-  const rows = data.rows;
-  const [note, setNote] = useState(data.dashboardNote || "");
-  const [period, setPeriod] = useState(local().slice(0, 7));
-  const sales = rows.sales?.filter((r) => String(r.soldAt).startsWith(period));
-  const pending = rows.reminders?.filter((r) => !r.completedAt);
-  const upcoming = rows.events?.filter(
-    (e) => Date.parse(String(e.endsAt)) >= Date.now(),
-  );
-
-  const kpis = [
-    ...(rows.groups ? [[rows.contacts.length, "Contatos", "contatos"]] : []),
-    ...(pending ? [[pending.length, "Lembretes pendentes", "lembretes"]] : []),
-    ...(rows.classrooms
-      ? [[rows.students.length, "Alunos matriculados", "cadastros"]]
-      : []),
-    ...(sales ? [[total(sales), "Vendas no mês selecionado", "vendas"]] : []),
-  ];
-  return (
-    <div className="flow">
-      {data.access.dashboard === "EDITAR" ? (
-        <form
-          className="card form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save({ note });
-          }}
-        >
-          <label>
-            Anotação pessoal
-            <textarea
-              value={note}
-              rows={2}
-              maxLength={1000}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
-          <button
-            className="btn sm"
-            disabled={busy || note.trim() === (data.dashboardNote || "")}
-          >
-            Salvar anotação
-          </button>
-        </form>
-      ) : (
-        data.dashboardNote && (
-          <section className="card">
-            <h3>Anotação pessoal</h3>
-            <p className="preserve">{data.dashboardNote}</p>
-          </section>
-        )
-      )}
-      {!kpis.length && !upcoming && !rows.stages && (
-        <p>Sem indicadores disponíveis para as áreas autorizadas.</p>
-      )}
-      <div className="grid g4">
-        {kpis.map(([n, label, link]) => (
-          <a key={label} href={"#" + link} className="card kpi">
-            <b>{n}</b>
-            <span>{label}</span>
-          </a>
-        ))}
-      </div>
-      <div className="grid g2">
-        {upcoming && (
-          <section className="card">
-            <h3>Próximos compromissos</h3>
-            {upcoming.slice(0, 6).map((e) => (
-              <a className="record" key={e.id} href="#agenda">
-                {e.title}
-                <small>{when(String(e.startsAt))}</small>
-              </a>
-            ))}
-            {!upcoming.length && <p>Nenhum compromisso agendado.</p>}
-          </section>
-        )}{" "}
-        {pending && (
-          <section className="card">
-            <h3>Próximos retornos</h3>
-            {pending.slice(0, 6).map((r) => (
-              <a className="record" href="#lembretes" key={r.id}>
-                {r.description}
-                <small>{when(String(r.dueAt))}</small>
-              </a>
-            ))}
-            {!pending.length && <p>Tudo em dia.</p>}
-          </section>
-        )}{" "}
-        {rows.stages && (
-          <section className="card">
-            <h3>Funil de matrículas</h3>
-            {[...rows.stages, { name: "Sem etapa", id: "" }].map((s) => (
-              <a key={s.id} className="record" href="#funil">
-                {s.name}
-                <b>
-                  {
-                    (rows.contacts || rows.contactOptions).filter(
-                      (c) => c.stageId === s.id,
-                    ).length
-                  }
-                </b>
-              </a>
-            ))}
-          </section>
-        )}{" "}
-        {rows.groups && (
-          <section className="card">
-            <h3>Grupos</h3>
-            {rows.groups.map((g) => (
-              <a key={g.id} href="#contatos" className="record">
-                {g.name}
-                <b>
-                  {rows.contacts.filter((c) => c.groups.includes(g.id)).length}
-                </b>
-              </a>
-            ))}
-            {!rows.groups.length && <p>Nenhum grupo cadastrado.</p>}
-          </section>
-        )}{" "}
-        {rows.classrooms && (
-          <section className="card">
-            <h3>Ocupação das turmas</h3>
-            {rows.classrooms.map((c) => (
-              <a className="record" href="#cadastros" key={c.id}>
-                {c.name}
-                <small>
-                  {rows.students.filter((r) => r.classroomId === c.id).length}{" "}
-                  de {c.capacity} vagas
-                </small>
-              </a>
-            ))}
-            {!rows.classrooms.length && (
-              <p>Cadastre as turmas para acompanhar as vagas.</p>
-            )}
-          </section>
-        )}{" "}
-        {sales && (
-          <section className="card">
-            <div className="tools">
-              <h3>Vendas por produto</h3>
-              <input
-                type="month"
-                aria-label="Mês"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-              />
-            </div>
-            {(rows.products || rows.productOptions).map((p) => (
-              <div className="record" key={p.id}>
-                {p.name}
-                <b>{total(sales.filter((s) => s.productId === p.id))}</b>
-              </div>
-            ))}
-            {!sales.length && <p>Sem vendas neste período.</p>}
-          </section>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function Workspace({ data, page, token, refresh, logout }: Props) {
   const { access, user } = data;
   const rows = { ...data.rows };
@@ -208,11 +48,35 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   const [resource, setResource] = useState(tabs[0]);
   const [editing, setEditing] = useState<Row | null>(null);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("");
+
+  const focusId = location.hash.split("/")[1];
+  const focused = rows.contacts?.find((c) => c.id === focusId);
+  const [filter, setFilter] = useState(
+    resource === "messages"
+      ? focused?.id || ""
+      : resource === "sales"
+        ? isoDay().slice(0, 7)
+        : "",
+  );
+  useEffect(() => {
+    if (!focused || access[pageAreas[page[0]]] !== "EDITAR") return;
+    if (resource === "contacts") open(focused);
+    if (resource === "events")
+      open({
+        id: "",
+        calendar: "VISITAS",
+        title: "Visita · " + focused.name,
+        contactId: focused.id,
+      });
+    if (resource === "reminders")
+      open({ id: "", targetId: focused.id, targetType: "contacts" });
+  }, []);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [target, setTarget] = useState("contacts");
+  const [rule, setRule] = useState("DATA");
   const [student, setStudent] = useState("");
   const [content, setContent] = useState("");
   const [product, setProduct] = useState("");
@@ -245,7 +109,9 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     ([key]) => key !== "stageId" || access.funil !== "NENHUM",
   );
   const editFields = visibleFields.filter(
-    ([key]) => key !== "stageId" || access.funil === "EDITAR",
+    ([key]) =>
+      (key !== "stageId" || access.funil === "EDITAR") &&
+      (key !== "dueAt" || rule === "DATA"),
   );
   const lookup = (table: string, id: string) =>
     rows[table]?.find((r) => r.id === id);
@@ -255,6 +121,8 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     if (resource === "users" && k === "role" && r.role === "GESTOR")
       return r.id === user.id ? "Diretora (master)" : "Gestor";
     const v = value(r, k);
+    if (k === "rule" && !v)
+      return r.parentId ? "Automático" : "Data específica";
     if (!v) return "—";
     if (type === "multi")
       return (r[k] as string[]).map((id) => label(k, id)).join(", ");
@@ -267,6 +135,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   };
   function open(r: Row = { id: "" }) {
     setTarget(String(r.targetType || "contacts"));
+    setRule(String(r.rule || "DATA"));
     setStudent("");
     setContent("");
     setProduct("");
@@ -331,7 +200,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     const props = {
       name: k,
       defaultValue: initial,
-      required: !optional,
+      required: k === "buyer" ? !student : !optional,
     };
     const table = type === "target" ? target : type;
     if (type === "target" && !rows[table])
@@ -374,10 +243,17 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 setMatrix(data.presets?.[v]);
               }
               if (k === "targetType") setTarget(v);
-              if (k === "studentId") setStudent(v);
+              if (k === "rule") setRule(v);
+              if (k === "studentId") {
+                setStudent(v);
+                setContent("");
+              }
               if (k === "productId") setProduct(v);
             }}
           >
+            {k === "shift" && resource === "classrooms" && (
+              <option value="">Selecione o período</option>
+            )}
             {choices ? (
               Object.entries(choices)
                 .filter(([v]) => k !== "targetType" || !!rows[v])
@@ -424,6 +300,13 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           <input
             {...props}
             type={type === "money" ? "number" : type}
+            list={
+              k === "source"
+                ? "sources"
+                : k === "category"
+                  ? "categories"
+                  : undefined
+            }
             autoComplete="off"
             min={type === "number" ? 1 : type === "money" ? 0 : undefined}
             step={type === "money" ? "0.01" : undefined}
@@ -436,7 +319,31 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     );
   };
   const studentRow = lookup("students", student);
+
+  const extra =
+    resource === "contacts"
+      ? ["Crianças e turmas", ...(rows.messages ? ["Último contato"] : [])]
+      : resource === "classrooms"
+        ? ["Ocupadas", "Disponíveis"]
+        : resource === "sales"
+          ? ["Preço unitário", "Total"]
+          : [];
+  const last = new Map<string, string>();
+  for (const m of rows.messages || [])
+    if (m.direction !== "NOTA")
+      last.set(String(m.contactId), String(m.createdAt));
   const matches = records.filter((r) => {
+    if (resource === "students" && filter && r.status !== filter) return false;
+    if (
+      resource === "contacts" &&
+      search &&
+      family(rows.children, r.id)
+        .toLowerCase()
+        .includes(search.toLowerCase()) &&
+      (!filter || filter === r.kind || r.groups.includes(filter))
+    )
+      return true;
+
     if (
       filter &&
       resource === "contacts" &&
@@ -463,7 +370,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     !config.fixed &&
     !(resource === "users" && r.id === user.id) && (
       <div className="tools">
-        {resource === "reminders" && !r.completedAt && (
+        {resource === "reminders" && !r.completedAt && !r.rule && (
           <button
             className="btn sm"
             onClick={() => save({ id: r.id, action: "complete" })}
@@ -549,6 +456,20 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
       )}
       <div className="tools">
         <h2>{config.title}</h2>
+        {resource === "students" && (
+          <select
+            aria-label="Situação do aluno"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">Todas as situações</option>
+            {Object.entries(statuses).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        )}
         {resource === "contacts" && (
           <select
             aria-label="Filtro de contatos"
@@ -596,17 +517,8 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             onChange={(e) => setSearch(e.target.value)}
           />
         )}
-        {writable && config.create && (
-          <button
-            className="btn sm"
-            onClick={() =>
-              open(
-                resource === "messages"
-                  ? { id: "", contactId: filter }
-                  : undefined,
-              )
-            }
-          >
+        {writable && resource !== "messages" && config.create && (
+          <button className="btn sm" onClick={() => open()}>
             + {config.create}
           </button>
         )}
@@ -620,11 +532,50 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
       {resource === "events" && (
         <p>
           Agenda interna da escola. Os compromissos ficam disponíveis para a
-          equipe com acesso ao CRM.
+          equipe com acesso à Agenda.
         </p>
       )}
       {resource === "sales" && (
-        <b>Total das vendas exibidas · {total(matches)}</b>
+        <SalesMetrics sales={matches} products={rows.products} />
+      )}
+
+      {resource === "events" && (
+        <Calendar
+          events={records}
+          contacts={rows.contacts}
+          selected={filter}
+          select={setFilter}
+          edit={writable ? open : undefined}
+        />
+      )}
+      {resource === "reminders" && (
+        <Stats
+          items={[
+            [
+              "Pendentes",
+              records.filter((x) => !x.completedAt && !x.rule).length,
+            ],
+            ["Regras automáticas", records.filter((x) => x.rule).length],
+            [
+              "Em atraso",
+              records.filter(
+                (x) =>
+                  !x.completedAt &&
+                  x.dueAt &&
+                  Date.parse(String(x.dueAt)) < Date.now(),
+              ).length,
+            ],
+            ["Concluídos", records.filter((x) => x.completedAt).length],
+          ]}
+        />
+      )}
+      {resource === "students" && (
+        <Stats
+          items={Object.entries(statuses).map(([v, n]) => [
+            n,
+            records.filter((x) => x.status === v).length,
+          ])}
+        />
       )}
       {notice && <span role="status">{notice}</span>}
       {editing && writable && (
@@ -642,7 +593,70 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 : "A pessoa receberá um convite por e-mail para definir a própria senha. Contas inativas só recebem o convite ao serem ativadas."}
             </p>
           )}
+          <datalist id="sources">
+            {[
+              "Indicação",
+              "Instagram",
+              "Google",
+              "Facebook",
+              "WhatsApp",
+              "Site",
+              "Visita presencial",
+            ].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </datalist>
+          <datalist id="categories">
+            {["Uniforme", "Material", "Evento", "Outros"].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </datalist>
           <div className="grid g2">{editFields.map(input)}</div>
+          {resource === "contracts" && (
+            <ContractFields
+              key={student}
+              student={studentRow}
+              rooms={rows.classrooms}
+              update={setContent}
+            />
+          )}
+          {resource === "reminders" && rule !== "DATA" && (
+            <p>
+              {rule === "ENTRADA"
+                ? "Escolha um grupo ou uma etapa. Cada nova entrada gerará um lembrete individual para dois dias depois."
+                : "O lembrete será agendado três dias após a última mensagem enviada. Uma resposta cancela o retorno pendente."}
+            </p>
+          )}
+          {resource === "reminders" && rule === "DATA" && (
+            <div className="tools">
+              <span>Atalhos de data</span>
+              {[
+                [1, "Amanhã"],
+                [3, "Em 3 dias"],
+                [7, "Em 1 semana"],
+                [6, "Em 6 meses"],
+                [8, "Em 8 meses"],
+              ].map(([n, title]) => (
+                <button
+                  key={n}
+                  className="chip"
+                  type="button"
+                  onClick={(e) => {
+                    const d = new Date();
+                    if (n === 6 || n === 8)
+                      d.setMonth(d.getMonth() + Number(n));
+                    else d.setDate(d.getDate() + Number(n));
+                    const el = e.currentTarget.form?.elements.namedItem(
+                      "dueAt",
+                    ) as HTMLInputElement;
+                    el.value = local(d);
+                  }}
+                >
+                  {title}
+                </button>
+              ))}
+            </div>
+          )}
           {resource === "users" && matrix && (
             <AccessMatrix
               value={matrix}
@@ -666,6 +680,13 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             <details open>
               <summary>Prévia do contrato</summary>
               <p className="preserve">{content}</p>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => printContract(content)}
+              >
+                Imprimir contrato
+              </button>
             </details>
           )}
           <div className="tools">
@@ -684,7 +705,16 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
         </form>
       )}
       {error && <p role="alert">{error}</p>}
-      {resource === "stages" ? (
+      {resource === "messages" ? (
+        <Inbox
+          rows={rows}
+          access={access}
+          filter={filter}
+          select={setFilter}
+          search={search}
+          save={save}
+        />
+      ) : resource === "stages" ? (
         <div className="pipeline">
           {[...records, { id: "", name: "Sem etapa" } as Row].map((stage) => {
             const list = rows.contacts.filter((c) => c.stageId === stage.id);
@@ -697,12 +727,13 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 {list.map((c) => (
                   <div className="lead" key={c.id}>
                     <b>{c.name}</b>
-                    <p>
-                      {rows.children
-                        .filter((k) => k.contactId === c.id)
-                        .map((k) => k.name)
-                        .join(", ")}
-                    </p>
+                    <p>{family(rows.children, c.id)}</p>
+                    <small>{c.source}</small>
+                    {rows.messages && (
+                      <p>
+                        <a href={"#conversas/" + c.id}>Abrir conversa →</a>
+                      </p>
+                    )}
                     {writable && (
                       <select
                         aria-label={"Etapa de " + c.name}
@@ -732,12 +763,6 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             );
           })}
         </div>
-      ) : !matches.length ? (
-        <section className="card">
-          {records.length
-            ? "Nenhum resultado para este filtro."
-            : "Nenhum registro até o momento."}
-        </section>
       ) : (
         <div className="card scroll">
           <table>
@@ -746,10 +771,25 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 {visibleFields.map((f) => (
                   <th key={f[0]}>{f[1]}</th>
                 ))}
+                {extra.map((title) => (
+                  <th key={title}>{title}</th>
+                ))}
                 <th>Detalhes</th>
               </tr>
             </thead>
             <tbody>
+              {!matches.length && (
+                <tr>
+                  <td
+                    className="empty"
+                    colSpan={visibleFields.length + extra.length + 1}
+                  >
+                    {records.length
+                      ? "Nenhum resultado para este filtro."
+                      : "Nenhum registro até o momento."}
+                  </td>
+                </tr>
+              )}
               {matches.map((r) => (
                 <tr key={r.id}>
                   {visibleFields.map((f) => (
@@ -757,6 +797,12 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                       {f[0] === "content" ? (
                         <details>
                           <summary>Ler contrato</summary>
+                          <button
+                            className="btn ghost sm"
+                            onClick={() => printContract(String(r.content))}
+                          >
+                            Imprimir contrato
+                          </button>
                           <p className="preserve">{r.content}</p>
                           <button
                             className="btn ghost sm"
@@ -787,38 +833,42 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                       )}
                     </td>
                   ))}
+                  {resource === "classrooms" && (
+                    <>
+                      <td>{activeIn(rows.students, r.id)}</td>
+                      <td>
+                        {Number(r.capacity) - activeIn(rows.students, r.id)}
+                      </td>
+                    </>
+                  )}
+                  {resource === "contacts" && (
+                    <>
+                      <td>{family(rows.children, r.id) || "—"}</td>
+                      {rows.messages && (
+                        <td>{last.has(r.id) ? when(last.get(r.id)!) : "—"}</td>
+                      )}
+                    </>
+                  )}
+                  {resource === "sales" && (
+                    <>
+                      <td>{money(Number(r.unitPrice))}</td>
+                      <td>{total([r])}</td>
+                    </>
+                  )}
                   <td>
-                    {resource === "classrooms" && (
-                      <p>
-                        {Number(r.capacity) -
-                          rows.students.filter((s) => s.classroomId === r.id)
-                            .length}{" "}
-                        vagas livres
-                      </p>
+                    {resource === "contacts" && rows.messages && (
+                      <a href={"#conversas/" + r.id}>Abrir conversa →</a>
                     )}
-                    {resource === "contacts" && (
-                      <p>
-                        {rows.children
-                          .filter((c) => c.contactId === r.id)
-                          .map((c) => c.name)
-                          .join(", ")}
-                      </p>
-                    )}
-                    {resource === "sales" && total([r])}
                     {resource === "reminders" &&
-                      (r.completedAt
-                        ? "Concluído"
-                        : Date.parse(String(r.dueAt)) < Date.now()
-                          ? "Em atraso"
-                          : "Pendente")}
+                      (r.rule
+                        ? "Regra ativa"
+                        : r.completedAt
+                          ? "Concluído"
+                          : Date.parse(String(r.dueAt)) < Date.now()
+                            ? "Em atraso"
+                            : "Pendente")}
                     {r.createdAt && when(String(r.createdAt))}
-                    {resource === "messages" && (
-                      <p>
-                        {r.authorName
-                          ? "Registrado por " + r.authorName
-                          : "Autoria não registrada"}
-                      </p>
-                    )}
+
                     {resource === "users" && r.id === user.id && (
                       <small>Sua conta</small>
                     )}

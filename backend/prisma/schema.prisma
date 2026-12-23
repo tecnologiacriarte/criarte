@@ -58,6 +58,7 @@ model Stage {
   contacts Contact[]
 }
 model Contact {
+  source String?
   id String @id @default(uuid())
   name String
   phone String? @unique
@@ -84,6 +85,7 @@ model ContactGroup {
   contacts Contact[]
 }
 model Message {
+  readAt DateTime?
   id String @id @default(uuid())
   authorId String?
   author User? @relation(fields:[authorId],references:[id],onDelete:Restrict)
@@ -97,6 +99,10 @@ model Message {
   createdAt DateTime @default(now())
 }
 model Reminder {
+  parentId String?
+  parent Reminder? @relation("Generated",fields:[parentId],references:[id],onDelete:Cascade)
+  occurrences Reminder[] @relation("Generated")
+  @@index([parentId])
   id String @id @default(uuid())
   targetType String
   targetId String
@@ -106,6 +112,7 @@ model Reminder {
   completedAt DateTime?
 }
 model CalendarEvent {
+  calendar String @default("GERAL")
   id String @id @default(uuid())
   title String
   startsAt DateTime
@@ -120,6 +127,7 @@ model Teacher {
   classrooms Classroom[]
 }
 model Classroom {
+  shift String?
   id String @id @default(uuid())
   name String @unique
   ageRange String
@@ -128,6 +136,7 @@ model Classroom {
   students Student[]
 }
 model Student {
+  status StudentStatus @default(MATRICULADO)
   id String @id @default(uuid())
   name String
   guardian String
@@ -164,4 +173,16 @@ model Contract {
   templateVersion String
   content String
   createdAt DateTime @default(now())
+}
+enum StudentStatus {
+  MATRICULADO
+  FORMADO
+  SAIU
+}
+model StageEntry {
+  id String @id @default(uuid())
+  stageId String
+  stageName String
+  enteredAt DateTime @default(now())
+  @@index([enteredAt])
 }

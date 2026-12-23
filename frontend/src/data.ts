@@ -71,6 +71,10 @@ export async function request(
         for (const [k, v] of Object.entries(record))
           if (!Array.isArray(v)) record[k] = String(v ?? "");
       }
+  for (const teacher of rows.teachers || [])
+    teacher.classrooms = rows.classrooms
+      .filter((c: Row) => c.teachers.includes(teacher.id))
+      .map((c: Row) => c.id);
   return { user, access, rows, notice, dashboardNote, presets, permissions };
 }
 export const pages = [
@@ -119,6 +123,18 @@ const shift: Field = [
   { Manhã: "Manhã", Tarde: "Tarde", Integral: "Integral" },
 ];
 
+export const calendars = {
+  GERAL: "Geral",
+  VISITAS: "Visitas (CRM)",
+  ANIVERSARIOS: "Aniversários",
+  DIRETORA: "Diretora",
+  SECRETARIA: "Secretaria",
+};
+export const statuses = {
+  MATRICULADO: "Matriculado",
+  FORMADO: "Formado",
+  SAIU: "Saiu da escola",
+};
 export const forms: Record<
   string,
   { title: string; create?: string; fields: Field[]; fixed?: boolean }
@@ -129,6 +145,7 @@ export const forms: Record<
     fields: [
       name,
       ["phone", "Telefone", "tel", true],
+      ["source", "Origem do lead", "text", true],
       ["kind", "Tipo", "select", false, { LEAD: "Lead", CLIENTE: "Cliente" }],
       ["stageId", "Etapa", "stages", true],
       ["groups", "Grupos", "multi", true],
@@ -155,6 +172,7 @@ export const forms: Record<
     create: "Novo compromisso",
     fields: [
       ["title", "Título"],
+      ["calendar", "Agenda", "select", false, calendars],
       ["startsAt", "Início", "datetime-local"],
       ["endsAt", "Fim", "datetime-local"],
       ["contactId", "Contato", "contacts", true],
@@ -188,6 +206,17 @@ export const forms: Record<
         { contacts: "Contato", groups: "Grupo", stages: "Etapa" },
       ],
       ["targetId", "Destino", "target"],
+      [
+        "rule",
+        "Prazo",
+        "select",
+        false,
+        {
+          DATA: "Data específica",
+          SEM_RESPOSTA: "3 dias sem resposta",
+          ENTRADA: "2 dias após entrar no grupo ou etapa",
+        },
+      ],
       ["description", "Descrição", "textarea"],
       ["dueAt", "Quando", "datetime-local"],
     ],
@@ -195,7 +224,7 @@ export const forms: Record<
   teachers: {
     title: "Professoras",
     create: "Nova professora",
-    fields: [name, shift],
+    fields: [name, shift, ["classrooms", "Turmas", "multi", true]],
   },
   classrooms: {
     title: "Turmas",
@@ -203,6 +232,7 @@ export const forms: Record<
     fields: [
       name,
       ["ageRange", "Faixa etária"],
+      shift,
       ["capacity", "Vagas", "number"],
       ["teachers", "Professoras", "multi", true],
     ],
@@ -215,6 +245,7 @@ export const forms: Record<
       ["classroomId", "Turma", "classrooms"],
       ["guardian", "Responsável"],
       shift,
+      ["status", "Situação", "select", false, statuses],
     ],
   },
   products: {
@@ -228,8 +259,8 @@ export const forms: Record<
     fixed: true,
     fields: [
       ["soldAt", "Data", "date"],
-      ["buyer", "Comprador"],
       ["studentId", "Aluno", "students", true],
+      ["buyer", "Comprador (obrigatório em venda avulsa)", "text", true],
       ["productId", "Produto", "products"],
       ["quantity", "Quantidade", "number"],
       [

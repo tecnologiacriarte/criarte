@@ -15,6 +15,11 @@ import { isUUID, isISO8601 } from "class-validator";
 import { TeamService } from "./auth/invitations";
 import { AuthGuard, Actor } from "./auth/auth";
 import { PrismaService } from "./prisma.service";
+import {
+  onConversation,
+  onMembership,
+  configureRule,
+} from "./crm/reminder-rules";
 
 import { resources, presets, effective } from "./auth/areas";
 const publicUser = {
@@ -113,6 +118,10 @@ export class WorkspaceController {
     }
     if (funnel)
       result.stages = await db.stage.findMany({ orderBy: { position: "asc" } });
+    if (funnel && access.dashboard !== "NENHUM")
+      result.stageEntries = await db.stageEntry.findMany({
+        orderBy: { enteredAt: "asc" },
+      });
     if (access.contatos !== "NENHUM") {
       const contacts = await db.contact.findMany({
         include: { groups: { select: { id: true } } },
@@ -261,13 +270,41 @@ export class WorkspaceController {
                   );
                 return db.contact.delete({ where });
               }
-              if (key && b.action === "move")
-                return db.contact.update({
+              const previous = key
+                ? await db.contact.findUniqueOrThrow({
+                    where,
+                    select: { stageId: true, groups: { select: { id: true } } },
+                  })
+                : null;
+              const recordStage = async (contact: {
+                id: string;
+                stageId: string | null;
+              }) => {
+                await onMembership(db, contact.id, previous);
+                if (contact.stageId && contact.stageId !== previous?.stageId) {
+                  const stage = await db.stage.findUniqueOrThrow({
+                    where: { id: contact.stageId },
+                  });
+                  await db.stageEntry.create({
+                    data: { stageId: stage.id, stageName: stage.name },
+                  });
+                }
+              };
+              if (key && b.action === "move") {
+                const moved = await db.contact.update({
                   where,
                   data: { stageId: b.stageId ? id("stageId") : null },
                 });
+                return recordStage(moved);
+              }
               const data = {
                 name: text("name"),
+                source:
+                  b.source === undefined
+                    ? undefined
+                    : b.source
+                      ? text("source")
+                      : null,
                 phone: b.phone ? text("phone", 32) : null,
                 kind: choice("kind", ["LEAD", "CLIENTE"] as const),
                 ...(b.stageId !== undefined
@@ -275,14 +312,15 @@ export class WorkspaceController {
                   : {}),
               };
               const groups = ids("groups");
-              return key
-                ? db.contact.update({
+              const contact = key
+                ? await db.contact.update({
                     where,
                     data: { ...data, groups: { set: groups } },
                   })
-                : db.contact.create({
+                : await db.contact.create({
                     data: { ...data, groups: { connect: groups } },
                   });
+              return recordStage(contact);
             }
             case "children": {
               if (remove) return db.child.delete({ where });
@@ -330,8 +368,17 @@ export class WorkspaceController {
               return;
             }
             case "messages": {
+              if (b.action === "read")
+                return db.message.updateMany({
+                  where: {
+                    contactId: id("contactId"),
+                    direction: "ENTRADA",
+                    readAt: null,
+                  },
+                  data: { readAt: new Date() },
+                });
               if (key) return invalid("id");
-              return db.message.create({
+              const message = await db.message.create({
                 data: {
                   authorId: user.id,
                   authorName: user.name,
@@ -340,11 +387,22 @@ export class WorkspaceController {
                   body: text("body", 5000),
                 },
               });
+              return onConversation(db, message);
             }
             case "events": {
               if (remove) return db.calendarEvent.delete({ where });
               const data = {
                 title: text("title"),
+                calendar:
+                  b.calendar === undefined
+                    ? undefined
+                    : choice("calendar", [
+                        "GERAL",
+                        "VISITAS",
+                        "ANIVERSARIOS",
+                        "DIRETORA",
+                        "SECRETARIA",
+                      ]),
                 startsAt: date("startsAt"),
                 endsAt: date("endsAt"),
                 contactId: b.contactId ? id("contactId") : null,
@@ -363,11 +421,17 @@ export class WorkspaceController {
             }
             case "reminders": {
               if (remove) return db.reminder.delete({ where });
-              if (key && b.action === "complete")
+              if (key && b.action === "complete") {
+                const item = await db.reminder.findUniqueOrThrow({ where });
+                if (item.rule)
+                  throw new BadRequestException(
+                    "Conclua um lembrete gerado pela regra.",
+                  );
                 return db.reminder.update({
                   where,
                   data: { completedAt: new Date() },
                 });
+              }
               const targetType = choice("targetType", [
                   "contacts",
                   "groups",
@@ -385,34 +449,60 @@ export class WorkspaceController {
               else if (targetType === "groups")
                 await db.contactGroup.findUniqueOrThrow(target);
               else await db.stage.findUniqueOrThrow(target);
+              const rule =
+                b.rule && b.rule !== "DATA"
+                  ? choice("rule", ["ENTRADA", "SEM_RESPOSTA"])
+                  : null;
+              if (rule === "ENTRADA" && targetType === "contacts")
+                throw new BadRequestException("Escolha um grupo ou etapa.");
               const data = {
                 targetType,
                 targetId,
+                rule,
                 description: text("description", 1000),
-                dueAt: date("dueAt"),
+                dueAt: rule ? null : date("dueAt"),
               };
-              return key
-                ? db.reminder.update({ where, data })
-                : db.reminder.create({ data });
+              const reminder = key
+                ? await db.reminder.update({ where, data })
+                : await db.reminder.create({ data });
+              return configureRule(db, reminder);
             }
             case "teachers": {
               if (remove) return db.teacher.delete({ where });
+              const rooms =
+                b.classrooms === undefined ? undefined : ids("classrooms");
               const data = { name: text("name"), shift: text("shift") };
               return key
-                ? db.teacher.update({ where, data })
-                : db.teacher.create({ data });
+                ? db.teacher.update({
+                    where,
+                    data: {
+                      ...data,
+                      classrooms: rooms ? { set: rooms } : undefined,
+                    },
+                  })
+                : db.teacher.create({
+                    data: {
+                      ...data,
+                      classrooms: rooms ? { connect: rooms } : undefined,
+                    },
+                  });
             }
             case "classrooms": {
               if (remove) return db.classroom.delete({ where });
               const data = {
                 name: text("name"),
                 ageRange: text("ageRange"),
+                shift:
+                  b.shift === undefined
+                    ? undefined
+                    : choice("shift", ["Manhã", "Tarde", "Integral"]),
                 capacity: integer("capacity"),
               };
               if (
                 key &&
-                (await db.student.count({ where: { classroomId: key } })) >
-                  data.capacity
+                (await db.student.count({
+                  where: { classroomId: key, status: "MATRICULADO" },
+                })) > data.capacity
               )
                 throw new ConflictException(
                   "Capacidade menor que o número de alunos.",
@@ -429,7 +519,18 @@ export class WorkspaceController {
             }
             case "students": {
               if (remove) return db.student.delete({ where });
+              const status =
+                b.status === undefined
+                  ? key
+                    ? (await db.student.findUniqueOrThrow({ where })).status
+                    : "MATRICULADO"
+                  : choice("status", [
+                      "MATRICULADO",
+                      "FORMADO",
+                      "SAIU",
+                    ] as const);
               const data = {
+                status,
                 name: text("name"),
                 guardian: text("guardian"),
                 shift: text("shift"),
@@ -439,8 +540,10 @@ export class WorkspaceController {
                 where: { id: data.classroomId },
               });
               if (
+                status === "MATRICULADO" &&
                 (await db.student.count({
                   where: {
+                    status: "MATRICULADO",
                     classroomId: room.id,
                     id: key ? { not: key } : undefined,
                   },
@@ -473,7 +576,13 @@ export class WorkspaceController {
               return db.sale.create({
                 data: {
                   studentId: b.studentId ? id("studentId") : null,
-                  buyer: text("buyer"),
+                  buyer: b.buyer
+                    ? text("buyer")
+                    : (
+                        await db.student.findUniqueOrThrow({
+                          where: { id: id("studentId") },
+                        })
+                      ).name,
                   productId: product.id,
                   quantity: integer("quantity"),
                   unitPrice: product.price,
