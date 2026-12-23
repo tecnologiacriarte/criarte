@@ -59,7 +59,7 @@ export class RecoveryController {
 
   private async send(email: string) {
     const user = await this.db.user.findUnique({ where: { email } });
-    if (!user?.active) return;
+    if (!user?.active || user.invitationPending) return;
     const now = new Date();
     const newWindow =
       !user.resetWindow || +now - +user.resetWindow >= 60 * minute;
@@ -108,6 +108,7 @@ export class RecoveryController {
     const u = await this.db.user.findUnique({ where: { email } });
     if (
       !u?.active ||
+      u.invitationPending ||
       !u.resetHash ||
       !u.resetSentAt ||
       !u.resetExpiresAt ||

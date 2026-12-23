@@ -32,6 +32,11 @@ model User {
   resetSentAt DateTime?
   resetWindow DateTime?
   resetCount Int @default(0)
+  invitationPending Boolean @default(false)
+  invitationHash String? @unique
+  invitationExpiresAt DateTime?
+  invitationSentAt DateTime?
+  authoredMessages Message[]
   role Role @default(COMERCIAL)
   active Boolean @default(true)
   createdAt DateTime @default(now())
@@ -77,6 +82,9 @@ model ContactGroup {
 }
 model Message {
   id String @id @default(uuid())
+  authorId String?
+  author User? @relation(fields:[authorId],references:[id],onDelete:Restrict)
+  authorName String?
   externalId String? @unique
   contactId String
   contact Contact @relation(fields:[contactId],references:[id])

@@ -6,6 +6,7 @@ import { PrismaService } from "./prisma.service";
 import { AuthController, AuthGuard } from "./auth/auth";
 import { RecoveryController } from "./auth/recovery";
 import { GmailService } from "./auth/gmail";
+import { InvitationController, TeamService } from "./auth/invitations";
 import { CrmController } from "./crm/crm.controller";
 import { AdminController } from "./admin/admin.controller";
 @Controller("health")
@@ -32,9 +33,10 @@ class HealthController {
     HealthController,
     AuthController,
     RecoveryController,
+    InvitationController,
     CrmController,
     AdminController,
   ],
-  providers: [PrismaService, AuthGuard, GmailService],
+  providers: [PrismaService, AuthGuard, GmailService, TeamService],
 })
 export class AppModule {}

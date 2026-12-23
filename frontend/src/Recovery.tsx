@@ -2,15 +2,17 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./data";
 
 export function Recovery({
+  invitation,
   email,
   setEmail,
   finish,
 }: {
+  invitation?: string;
   email: string;
   setEmail: (s: string) => void;
   finish: (success: boolean) => void;
 }) {
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState(!!invitation);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
@@ -35,19 +37,33 @@ export function Recovery({
     setBusy(true);
     try {
       const res = await fetch(
-        api + "/auth/" + (reset ? "reset-password" : "forgot-password"),
+        api +
+          "/auth/" +
+          (invitation
+            ? "accept-invitation"
+            : reset
+              ? "reset-password"
+              : "forgot-password"),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(reset ? { email, code, password } : { email }),
+          body: JSON.stringify(
+            invitation
+              ? { token: invitation, password }
+              : reset
+                ? { email, code, password }
+                : { email },
+          ),
         },
       );
       if (!res.ok) {
         if (res.status === 400)
           throw Error(
-            reset
-              ? "Código inválido ou expirado. Confira o código ou solicite outro."
-              : "Confira o endereço de e-mail.",
+            invitation
+              ? "Convite inválido ou expirado. Solicite um novo convite à direção."
+              : reset
+                ? "Código inválido ou expirado. Confira o código ou solicite outro."
+                : "Confira o endereço de e-mail.",
           );
         throw Error(
           "Recuperação indisponível no momento. Tente mais tarde ou fale com a gestão.",
@@ -73,10 +89,16 @@ export function Recovery({
   return (
     <>
       <h2 id="login-title">
-        {sent ? "Crie uma nova senha" : "Esqueceu sua senha?"}
+        {invitation
+          ? "Defina sua senha"
+          : sent
+            ? "Crie uma nova senha"
+            : "Esqueceu sua senha?"}
       </h2>
       <p className="login-description">
-        {sent ? (
+        {invitation ? (
+          "Boas-vindas à equipe Criarte! Escolha uma senha de pelo menos 12 caracteres para o primeiro acesso."
+        ) : sent ? (
           <>
             Se houver uma conta ativa para <strong>{email}</strong>, você
             receberá um código válido por 10 minutos. Confira também o spam.
@@ -101,22 +123,24 @@ export function Recovery({
           </label>
         ) : (
           <>
-            <label>
-              Código de segurança
-              <input
-                className="security-code"
-                autoFocus
-                required
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="000000"
-                pattern="[0-9]{6}"
-                value={code}
-                onChange={(e) =>
-                  setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-              />
-            </label>
+            {!invitation && (
+              <label>
+                Código de segurança
+                <input
+                  className="security-code"
+                  autoFocus
+                  required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="000000"
+                  pattern="[0-9]{6}"
+                  value={code}
+                  onChange={(e) =>
+                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                />
+              </label>
+            )}
             <label>
               Nova senha
               <input
@@ -156,9 +180,15 @@ export function Recovery({
           </p>
         )}
         <button className="btn login-submit" disabled={busy}>
-          {busy ? "Aguarde…" : sent ? "Redefinir senha" : "Enviar código"}
+          {busy
+            ? "Aguarde…"
+            : invitation
+              ? "Definir senha"
+              : sent
+                ? "Redefinir senha"
+                : "Enviar código"}
         </button>
-        {sent && (
+        {sent && !invitation && (
           <button
             type="button"
             disabled={busy || !!wait}

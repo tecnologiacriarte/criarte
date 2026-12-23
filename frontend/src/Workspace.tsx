@@ -180,6 +180,8 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   const label = (table: string, id: string) =>
     String(lookup(table, id)?.name || "—");
   const display = (r: Row, [k, , type, , options]: Field) => {
+    if (resource === "users" && k === "role" && r.role === "GESTOR")
+      return r.id === user.id ? "Diretora (master)" : "Gestor";
     const v = value(r, k);
     if (!v) return "—";
     if (type === "multi")
@@ -207,9 +209,9 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     setError("");
     setNotice("");
     try {
-      await request(token, table, body);
+      const result = await request(token, table, body);
       setEditing(null);
-      setNotice("Alteração salva.");
+      setNotice(result.notice || "Alteração salva.");
       await refresh();
     } catch (e) {
       const msg =
@@ -250,7 +252,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     const props = {
       name: k,
       defaultValue: initial,
-      required: !optional && !(type === "password" && editing?.id),
+      required: !optional,
     };
     const table = type === "target" ? target : type;
     if (type === "readonly")
@@ -277,8 +279,6 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           {!rows[k].length && "Nenhum cadastro."}
         </fieldset>
       );
-    if (type === "password" && editing?.id)
-      title = "Nova senha (deixe em branco para manter)";
     return (
       <label key={k}>
         {title}
@@ -337,8 +337,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           <input
             {...props}
             type={type === "money" ? "number" : type}
-            autoComplete={type === "password" ? "new-password" : "off"}
-            minLength={type === "password" ? 12 : undefined}
+            autoComplete="off"
             min={type === "number" ? 1 : type === "money" ? 0 : undefined}
             step={type === "money" ? "0.01" : undefined}
             onChange={(e) => {
@@ -388,6 +387,44 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
         <button className="btn ghost sm" onClick={() => open(r)}>
           Editar
         </button>
+        {resource === "users" &&
+          r.active === "true" &&
+          r.invitationPending === "true" && (
+            <button
+              className="btn sm"
+              onClick={() => save({ id: r.id, action: "resend" })}
+            >
+              Reenviar convite
+            </button>
+          )}
+        {resource === "users" && (
+          <button
+            className="btn ghost sm"
+            onClick={() => {
+              const active = r.active !== "true";
+              if (
+                confirm(
+                  (active ? "Reativar" : "Desativar") +
+                    " o acesso de " +
+                    r.name +
+                    "?" +
+                    (!active
+                      ? " O histórico de atendimentos será mantido."
+                      : ""),
+                )
+              )
+                void save({
+                  id: r.id,
+                  name: r.name,
+                  email: r.email,
+                  role: r.role,
+                  active,
+                });
+            }}
+          >
+            {r.active === "true" ? "Desativar" : "Reativar"}
+          </button>
+        )}
         {!["permissions", "users"].includes(resource) && (
           <button
             className="btn ghost sm"
@@ -511,6 +548,13 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           onSubmit={submit}
         >
           <h3>{editing.id ? "Editar registro" : config.create}</h3>
+          {resource === "users" && (
+            <p>
+              {editing.id
+                ? "Alterar o e-mail exige uma nova senha pelo convite enviado ao novo endereço."
+                : "A pessoa receberá um convite por e-mail para definir a própria senha. Contas inativas só recebem o convite ao serem ativadas."}
+            </p>
+          )}
           <div className="grid g2">{config.fields.map(input)}</div>
           {studentRow && (
             <p>
@@ -605,51 +649,50 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           <table>
             <thead>
               <tr>
-                {config.fields
-                  .filter((f) => f[0] !== "password")
-                  .map((f) => (
-                    <th key={f[0]}>{f[1]}</th>
-                  ))}
+                {config.fields.map((f) => (
+                  <th key={f[0]}>{f[1]}</th>
+                ))}
                 <th>Detalhes</th>
               </tr>
             </thead>
             <tbody>
               {matches.map((r) => (
                 <tr key={r.id}>
-                  {config.fields
-                    .filter((f) => f[0] !== "password")
-                    .map((f) => (
-                      <td key={f[0]}>
-                        {f[0] === "content" ? (
-                          <details>
-                            <summary>Ler contrato</summary>
-                            <p className="preserve">{r.content}</p>
-                            <button
-                              className="btn ghost sm"
-                              onClick={() => {
-                                const href = URL.createObjectURL(
-                                  new Blob([String(r.content)], {
-                                    type: "text/plain",
-                                  }),
-                                );
-                                const a = document.createElement("a");
-                                a.href = href;
-                                a.download = "contrato.txt";
-                                a.click();
-                                setTimeout(
-                                  () => URL.revokeObjectURL(href),
-                                  1000,
-                                );
-                              }}
-                            >
-                              Baixar texto
-                            </button>
-                          </details>
-                        ) : (
-                          display(r, f)
-                        )}
-                      </td>
-                    ))}
+                  {config.fields.map((f) => (
+                    <td key={f[0]}>
+                      {f[0] === "content" ? (
+                        <details>
+                          <summary>Ler contrato</summary>
+                          <p className="preserve">{r.content}</p>
+                          <button
+                            className="btn ghost sm"
+                            onClick={() => {
+                              const href = URL.createObjectURL(
+                                new Blob([String(r.content)], {
+                                  type: "text/plain",
+                                }),
+                              );
+                              const a = document.createElement("a");
+                              a.href = href;
+                              a.download = "contrato.txt";
+                              a.click();
+                              setTimeout(() => URL.revokeObjectURL(href), 1000);
+                            }}
+                          >
+                            Baixar texto
+                          </button>
+                        </details>
+                      ) : resource === "users" && f[0] === "active" ? (
+                        <span
+                          className={"tag " + (r.active === "true" ? "g" : "r")}
+                        >
+                          {display(r, f)}
+                        </span>
+                      ) : (
+                        display(r, f)
+                      )}
+                    </td>
+                  ))}
                   <td>
                     {resource === "classrooms" && (
                       <p>
@@ -675,6 +718,28 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                           ? "Em atraso"
                           : "Pendente")}
                     {r.createdAt && when(String(r.createdAt))}
+                    {resource === "messages" && (
+                      <p>
+                        {r.authorName
+                          ? "Registrado por " + r.authorName
+                          : "Autoria não registrada"}
+                      </p>
+                    )}
+                    {resource === "users" && r.id === user.id && (
+                      <small>Sua conta</small>
+                    )}
+                    {resource === "users" &&
+                      r.active === "true" &&
+                      r.invitationPending === "true" && (
+                        <p>
+                          {!r.invitationSentAt
+                            ? "Envio pendente"
+                            : Date.parse(String(r.invitationExpiresAt)) <=
+                                Date.now()
+                              ? "Convite expirado"
+                              : "Aguardando definição da senha"}
+                        </p>
+                      )}
                     {actions(r)}
                   </td>
                 </tr>

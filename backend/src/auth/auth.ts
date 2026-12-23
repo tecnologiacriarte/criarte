@@ -52,10 +52,15 @@ export class AuthGuard implements CanActivate {
         name: true,
         role: true,
         active: true,
+        invitationPending: true,
         sessionVersion: true,
       },
     });
-    if (!user?.active || version !== user.sessionVersion)
+    if (
+      !user?.active ||
+      user.invitationPending ||
+      version !== user.sessionVersion
+    )
       throw new UnauthorizedException();
     req.user = {
       id: user.id,
@@ -87,7 +92,11 @@ export class AuthController {
     const u = await this.db.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
-    if (!u?.active || !(await bcrypt.compare(dto.password, u.passwordHash)))
+    if (
+      !u?.active ||
+      u.invitationPending ||
+      !(await bcrypt.compare(dto.password, u.passwordHash))
+    )
       throw new UnauthorizedException("Credenciais inválidas");
     return {
       accessToken: await this.jwt.signAsync({

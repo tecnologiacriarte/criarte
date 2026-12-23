@@ -10,9 +10,9 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { Prisma, Role, Access } from "@prisma/client";
-import { isEmail, isUUID, isISO8601 } from "class-validator";
-import * as bcrypt from "bcryptjs";
+import { Prisma, Access } from "@prisma/client";
+import { isUUID, isISO8601 } from "class-validator";
+import { TeamService } from "./auth/invitations";
 import { AuthGuard, Actor } from "./auth/auth";
 import { PrismaService } from "./prisma.service";
 
@@ -39,6 +39,9 @@ const publicUser = {
   email: true,
   role: true,
   active: true,
+  invitationPending: true,
+  invitationSentAt: true,
+  invitationExpiresAt: true,
 };
 const invalid = (field: string): never => {
   throw new BadRequestException("Confira o campo " + field + ".");
@@ -80,7 +83,10 @@ function fields(b: Input) {
 @Controller("workspace")
 @UseGuards(AuthGuard)
 export class WorkspaceController {
-  constructor(private db: PrismaService) {}
+  constructor(
+    private db: PrismaService,
+    private team: TeamService,
+  ) {}
   private async access(user: Actor) {
     const permissions = await this.db.permission.findMany({
       where: { role: user.role },
@@ -149,7 +155,7 @@ export class WorkspaceController {
         contracts,
       });
     }
-    if (user.role === "GESTOR") {
+    if (this.team.isMaster(user)) {
       result.users = await db.user.findMany({ select: publicUser });
       result.permissions = await db.permission.findMany({
         where: { role: { not: "GESTOR" } },
@@ -171,7 +177,7 @@ export class WorkspaceController {
         ? access.crm === "EDITAR"
         : admin.includes(resource)
           ? access.admin === "EDITAR"
-          : user.role === "GESTOR")
+          : this.team.isMaster(user))
     )
       throw new ForbiddenException();
     if (!b || typeof b !== "object" || Array.isArray(b))
@@ -182,6 +188,7 @@ export class WorkspaceController {
     const remove = b.action === "delete";
     if (remove && !key) return invalid("id");
     try {
+      if (resource === "users") return await this.team.save(user, key, b);
       await this.db.$transaction(
         async (db) => {
           const checkReminders = async (targetType: string) => {
@@ -277,6 +284,8 @@ export class WorkspaceController {
               if (key) return invalid("id");
               return db.message.create({
                 data: {
+                  authorId: user.id,
+                  authorName: user.name,
                   contactId: id("contactId"),
                   direction: choice("direction", ["ENTRADA", "SAIDA", "NOTA"]),
                   body: text("body", 5000),
@@ -440,42 +449,6 @@ export class WorkspaceController {
                 where,
                 data: { access: choice("access", Object.values(Access)) },
               });
-            }
-            case "users": {
-              if (remove || key === user.id) throw new ForbiddenException();
-              const email = text("email", 254).toLowerCase();
-              if (!isEmail(email)) return invalid("e-mail");
-              const data = {
-                name: text("name"),
-                email,
-                role: choice("role", Object.values(Role)),
-                active: choice("active", ["true", "false"]) === "true",
-              };
-              const invalidate = {
-                sessionVersion: { increment: 1 },
-                resetHash: null,
-                resetExpiresAt: null,
-              };
-              if (key && !b.password)
-                return db.user.update({
-                  where,
-                  data: { ...data, ...invalidate },
-                });
-              if (
-                typeof b.password !== "string" ||
-                b.password.length < 12 ||
-                Buffer.byteLength(b.password) > 72
-              )
-                return invalid(
-                  "senha (mínimo 12 caracteres e máximo 72 bytes)",
-                );
-              const passwordHash = await bcrypt.hash(b.password, 12);
-              return key
-                ? db.user.update({
-                    where,
-                    data: { ...data, passwordHash, ...invalidate },
-                  })
-                : db.user.create({ data: { ...data, passwordHash } });
             }
             default:
               return invalid("recurso");

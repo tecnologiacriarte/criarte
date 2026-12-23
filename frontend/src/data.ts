@@ -1,5 +1,6 @@
 export type Row = { id: string; [key: string]: string | string[] };
 export type Data = {
+  notice?: string;
   user: { id: string; name: string; role: string };
   access: { crm: string; admin: string };
   rows: Record<string, Row[]>;
@@ -39,7 +40,7 @@ export async function request(
         for (const [k, v] of Object.entries(record))
           if (!Array.isArray(v)) record[k] = String(v ?? "");
       }
-  return { user, access, rows };
+  return { user, access, rows, notice: json.notice };
 }
 export const pages = [
   ["dashboard", "Visão geral", "Dia a dia", "dashboard"],
@@ -247,16 +248,15 @@ export const forms: Record<
         "Perfil",
         "select",
         false,
-        { COMERCIAL: "Comercial", SECRETARIA: "Secretaria", GESTOR: "Gestor" },
+        { COMERCIAL: "Comercial", SECRETARIA: "Secretaria" },
       ],
       [
         "active",
-        "Acesso",
+        "Situação",
         "select",
         false,
         { true: "Ativo", false: "Inativo" },
       ],
-      ["password", "Senha (mínimo 12 caracteres)", "password"],
     ],
   },
   permissions: {

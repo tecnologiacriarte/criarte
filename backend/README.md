@@ -155,6 +155,16 @@ Sem configuração a rota de solicitação responde com HTTP 503. Com o Gmail co
 
 O código dura dez minutos, admite cinco tentativas e perde a validade após a troca ou um novo envio. O servidor permite um envio por minuto e cinco por hora por conta. A senha precisa ter pelo menos 12 caracteres e até 72 bytes. Depois da troca, os tokens anteriores são rejeitados nas próximas requisições. A variável `ADMIN_PASSWORD` serve para a inicialização e não acompanha as trocas de senha.
 
+## Equipe e convites
+
+Somente a conta ativa com perfil `GESTOR` e e-mail definido em `ADMIN_EMAIL` recebe as listas de usuários e permissões e pode alterá-las. A diretora não pode desativar a própria conta. A equipe pode receber os perfis Comercial e Secretaria.
+
+Ao criar uma conta ativa ou trocar o e-mail, o sistema envia um link de uso único válido por 24 horas. `WEB_ORIGIN` deve apontar para a URL pública do frontend. O frontend extrai o convite do fragmento da URL e envia `token` e `password` para `POST /api/auth/accept-invitation`. O reenvio invalida o link anterior. Uma falha de envio mantém o cadastro pendente para nova tentativa.
+
+A desativação preserva os registros e revoga as sessões. As novas mensagens registram o identificador e o nome do atendente no momento do registro. Mensagens anteriores à migração permanecem sem autor quando essa informação é desconhecida.
+
+Depois do build, rode `node --test backend/test/invitations.test.cjs` com `TEST_DATABASE_URL` apontando para um banco de testes com as migrações aplicadas. O teste usa um remetente simulado.
+
 ## Estado de desenvolvimento
 
 O frontend usa `GET /api/workspace` para carregar os registros permitidos e `POST /api/workspace/:resource` para salvar alterações. O acesso a usuários e permissões é exclusivo da gestão. A API calcula o preço da venda a partir do produto e verifica a capacidade da turma ao matricular.

@@ -222,12 +222,15 @@ function School({
 }
 
 function App() {
+  const [invitation, setInvitation] = useState(
+    () => location.hash.match(/^#convite\/(.+)$/)?.[1],
+  );
   const [theme, setTheme] = useState<Theme>(() =>
     document.documentElement.dataset.theme === "dark" ? "dark" : "light",
   );
   const [data, setData] = useState<Data | null>(null);
-  const [token, setToken] = useState(
-    () => sessionStorage.getItem(sessionKey) || "",
+  const [token, setToken] = useState(() =>
+    invitation ? "" : sessionStorage.getItem(sessionKey) || "",
   );
   useEffect(() => {
     if (!token) return;
@@ -246,6 +249,22 @@ function App() {
             );
         });
     void load();
+    // A API bloqueia a sessão revogada imediatamente. Limpe também os dados já abertos.
+    async function checkSession() {
+      if (document.hidden || !active) return;
+      try {
+        const res = await fetch(api + "/auth/me", {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+        });
+        if (active && res.status === 401)
+          logout("Sessão encerrada. Entre novamente.");
+      } catch {
+        // Uma falha de conexão não significa que a conta foi desativada.
+      }
+    }
+    document.addEventListener("visibilitychange", checkSession);
+    const checkTimer = setInterval(checkSession, 30000);
     const timer = setTimeout(
       () => {
         if (active) logout("Sessão expirada. Entre novamente.");
@@ -261,6 +280,8 @@ function App() {
     );
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", checkSession);
+      clearInterval(checkTimer);
       clearTimeout(timer);
     };
   }, [token]);
@@ -269,8 +290,9 @@ function App() {
     if (sessionStorage.getItem(sessionKey) === token) setData(fresh);
   }
   const [email, setEmail] = useState("");
-  const [recovering, setRecovering] = useState(false);
+  const [recovering, setRecovering] = useState(!!invitation);
   const [changed, setChanged] = useState(false);
+  const [firstAccess, setFirstAccess] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [result, setResult] = useState("");
@@ -295,6 +317,7 @@ function App() {
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setChanged(false);
+    setFirstAccess(false);
     setResult("");
     setLoading(true);
     try {
@@ -395,9 +418,16 @@ function App() {
           <span className="login-overline">GESTÃO ESCOLAR</span>
           {recovering ? (
             <Recovery
+              invitation={invitation}
               email={email}
               setEmail={setEmail}
               finish={(success) => {
+                if (invitation) {
+                  setFirstAccess(success);
+                  window.history.replaceState(null, "", location.pathname);
+                  sessionStorage.removeItem(sessionKey);
+                  setInvitation(undefined);
+                }
                 setRecovering(false);
                 setChanged(success);
                 setResult("");
@@ -469,7 +499,9 @@ function App() {
                 )}
                 {changed && (
                   <p className="login-feedback success" role="status">
-                    Senha redefinida. Entre com sua nova senha.
+                    {firstAccess
+                      ? "Senha definida. Entre com seu e-mail e sua senha."
+                      : "Senha redefinida. Entre com sua nova senha."}
                   </p>
                 )}
                 <button className="btn login-submit" disabled={loading}>
