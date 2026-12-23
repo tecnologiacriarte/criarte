@@ -126,6 +126,8 @@ O comando gera o Prisma Client e compila o NestJS em `backend/dist`. Para inicia
 | Método | Rota | Acesso |
 | --- | --- | --- |
 | `GET` | `/api/health` | Público. |
+| `POST` | `/api/auth/forgot-password` | Público. Recebe `email`. |
+| `POST` | `/api/auth/reset-password` | Público. Recebe `email`, `code` de seis dígitos como texto e `password`. |
 | `POST` | `/api/auth/login` | Público; recebe `email` e `password`. |
 | `GET` | `/api/auth/me` | Autenticado. |
 | `GET` | `/api/crm/contacts` | Permissão de consulta no CRM. |
@@ -139,11 +141,25 @@ O login retorna `accessToken` e os dados do usuário. As chamadas autenticadas u
 
 Na criação de contatos, o corpo aceita `name`, `phone` opcional e `kind` opcional (`LEAD` ou `CLIENTE`).
 
+## Recuperação por e-mail
+
+O remetente é `tecnologiacriarte@gmail.com`. A integração usa a API do Gmail com acesso de envio e confirmação de identidade, sem permissão para ler a caixa de entrada.
+
+1. Selecione o projeto da escola no Google Cloud e [ative a Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
+2. Configure a [tela de consentimento](https://console.cloud.google.com/auth/overview) com público externo. Em teste, adicione a conta da escola aos usuários de teste. Configure os escopos `openid`, `email` e `https://www.googleapis.com/auth/gmail.send`.
+3. Em [Clientes](https://console.cloud.google.com/auth/clients), crie um cliente OAuth para computador. Salve o JSON fora do repositório.
+4. Na raiz do projeto, confirme a conta e o projeto da escola com `railway status`. Execute `node scripts/autorizar-gmail.mjs "caminho-do-arquivo.json"` e autorize a conta da Criarte no navegador. O script grava `GMAIL_OAUTH_JSON` no serviço `api` de produção usando a entrada padrão da CLI. Mantenha esse valor fora do frontend e do Git.
+5. Aguarde a atualização do serviço e teste a entrega pela opção **Esqueceu sua senha?**. Se o app externo estiver em teste, a autorização de envio expira em sete dias. Para uso contínuo, ajuste o status de publicação no Google, siga as exigências de verificação aplicáveis e autorize novamente. Consulte a [documentação de expiração do Google](https://developers.google.com/identity/protocols/oauth2#expiration).
+
+Sem configuração a rota de solicitação responde com HTTP 503. Com o Gmail configurado, HTTP 202 indica recebimento do pedido. Confira a entrega na caixa de destino e consulte os logs do Railway em caso de erro. A resposta é igual para contas desconhecidas e ativas.
+
+O código dura dez minutos, admite cinco tentativas e perde a validade após a troca ou um novo envio. O servidor permite um envio por minuto e cinco por hora por conta. A senha precisa ter pelo menos 12 caracteres e até 72 bytes. Depois da troca, os tokens anteriores são rejeitados nas próximas requisições. A variável `ADMIN_PASSWORD` serve para a inicialização e não acompanha as trocas de senha.
+
 ## Estado de desenvolvimento
 
 O frontend usa `GET /api/workspace` para carregar os registros permitidos e `POST /api/workspace/:resource` para salvar alterações. O acesso a usuários e permissões é exclusivo da gestão. A API calcula o preço da venda a partir do produto e verifica a capacidade da turma ao matricular.
 
-A agenda e os registros de atendimento são internos. A recuperação de senha por e-mail, os limites de requisições, a paginação e a auditoria ainda precisam ser implementados.
+A agenda e os registros de atendimento são internos. Os limites gerais de requisições, a paginação e a auditoria ainda precisam ser implementados.
 
 O `compose.yaml` permanece na raiz para preservar a configuração do banco local. Consulte o [roadmap](../docs/ROADMAP.md) e as [integrações planejadas](src/integrations/README.md).
 

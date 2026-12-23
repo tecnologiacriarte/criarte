@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Workspace } from "./Workspace";
+import { Recovery } from "./Recovery";
 import { pages, request, api, sessionKey, type Data } from "./data";
 import { brand } from "./config/brand";
 import { iconPaths } from "./config/icons";
@@ -268,6 +269,8 @@ function App() {
     if (sessionStorage.getItem(sessionKey) === token) setData(fresh);
   }
   const [email, setEmail] = useState("");
+  const [recovering, setRecovering] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [result, setResult] = useState("");
@@ -291,6 +294,7 @@ function App() {
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setChanged(false);
     setResult("");
     setLoading(true);
     try {
@@ -301,8 +305,8 @@ function App() {
       });
       if (!res.ok)
         throw Error(
-          res.status === 401
-            ? "Confira seu e-mail e sua senha e tente novamente."
+          res.status === 401 || res.status === 400
+            ? "E-mail ou senha incorretos. Tente novamente ou redefina sua senha."
             : "Não foi possível entrar. Tente novamente em instantes.",
         );
       const data = await res.json();
@@ -389,57 +393,91 @@ function App() {
       <section className="login-entry" aria-labelledby="login-title">
         <div className="login-card">
           <span className="login-overline">GESTÃO ESCOLAR</span>
-          <h2 id="login-title">Que bom ter você aqui.</h2>
-          <p className="login-description">
-            Entre para acompanhar o dia a dia da Criarte.
-          </p>
-          <form className="form login-form" onSubmit={login}>
-            <label htmlFor="email">
-              E-mail
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="username"
-                placeholder="seuemail@exemplo.com"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            <label htmlFor="password">
-              Senha
-              <span className="password-field">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="Digite sua senha"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+          {recovering ? (
+            <Recovery
+              email={email}
+              setEmail={setEmail}
+              finish={(success) => {
+                setRecovering(false);
+                setChanged(success);
+                setResult("");
+              }}
+            />
+          ) : (
+            <>
+              <h2 id="login-title">Que bom ter você aqui.</h2>
+              <p className="login-description">
+                Entre para acompanhar o dia a dia da Criarte.
+              </p>
+              <form className="form login-form" onSubmit={login}>
+                <label htmlFor="email">
+                  E-mail
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    placeholder="seuemail@exemplo.com"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </label>
+                <label htmlFor="password">
+                  Senha
+                  <span className="password-field">
+                    <input
+                      id="password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      placeholder="Digite sua senha"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={
+                        showPassword ? "Ocultar senha" : "Mostrar senha"
+                      }
+                      aria-pressed={showPassword}
+                    >
+                      <Icon name={showPassword ? "eyeOff" : "eye"} size={19} />
+                    </button>
+                  </span>
+                </label>
                 <button
                   type="button"
-                  className="password-toggle"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                  aria-pressed={showPassword}
+                  disabled={loading}
+                  className="auth-link forgot"
+                  onClick={() => {
+                    setRecovering(true);
+                    setPassword("");
+                    setShowPassword(false);
+                    setResult("");
+                  }}
                 >
-                  <Icon name={showPassword ? "eyeOff" : "eye"} size={19} />
+                  Esqueceu sua senha?
                 </button>
-              </span>
-            </label>
-            <button className="btn login-submit" disabled={loading}>
-              {loading ? "Entrando…" : "Entrar"}
-              <Icon name="arrowRight" size={18} />
-            </button>
-          </form>
-          {result && (
-            <p className="login-feedback" role="status">
-              {result}
-            </p>
+                {result && (
+                  <p className="login-feedback" role="alert">
+                    {result}
+                  </p>
+                )}
+                {changed && (
+                  <p className="login-feedback success" role="status">
+                    Senha redefinida. Entre com sua nova senha.
+                  </p>
+                )}
+                <button className="btn login-submit" disabled={loading}>
+                  {loading ? "Entrando…" : "Entrar"}
+                  <Icon name="arrowRight" size={18} />
+                </button>
+              </form>
+            </>
           )}
         </div>
         <footer className="login-entry-footer">

@@ -25,6 +25,13 @@ model User {
   email String @unique
   name String
   passwordHash String
+  sessionVersion Int @default(0)
+  resetHash String?
+  resetExpiresAt DateTime?
+  resetAttempts Int @default(0)
+  resetSentAt DateTime?
+  resetWindow DateTime?
+  resetCount Int @default(0)
   role Role @default(COMERCIAL)
   active Boolean @default(true)
   createdAt DateTime @default(now())

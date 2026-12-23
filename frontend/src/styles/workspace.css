@@ -362,3 +362,11 @@ td b { font-weight: 600; }
 .flow .card { overflow-wrap:anywhere; }
 .flow .kpi b { font-size:clamp(18px,2vw,28px); }
 .flow summary { cursor:pointer; color:var(--brand-link); }
+.auth-link {background:none; border:0; padding:3px 0; color:var(--brand-link); font-size:13px; font-weight:600; cursor:pointer}
+.auth-link:hover {text-decoration:underline}
+.auth-link:disabled {opacity:.65; cursor:default}
+.login-form .forgot {align-self:flex-end; justify-self:end; margin-top:-10px}
+.login-form .login-feedback {margin:0; border-radius:5px; border-color:var(--red); background:var(--red2); color:var(--ink)}
+.login-form .success {background:var(--leaf2); border-color:var(--leaf)}
+.login-form .security-code {letter-spacing:6px; font-size:20px; text-align:center}
+.login-card .login-description {overflow-wrap:anywhere}

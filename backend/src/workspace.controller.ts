@@ -451,7 +451,16 @@ export class WorkspaceController {
                 role: choice("role", Object.values(Role)),
                 active: choice("active", ["true", "false"]) === "true",
               };
-              if (key && !b.password) return db.user.update({ where, data });
+              const invalidate = {
+                sessionVersion: { increment: 1 },
+                resetHash: null,
+                resetExpiresAt: null,
+              };
+              if (key && !b.password)
+                return db.user.update({
+                  where,
+                  data: { ...data, ...invalidate },
+                });
               if (
                 typeof b.password !== "string" ||
                 b.password.length < 12 ||
@@ -462,7 +471,10 @@ export class WorkspaceController {
                 );
               const passwordHash = await bcrypt.hash(b.password, 12);
               return key
-                ? db.user.update({ where, data: { ...data, passwordHash } })
+                ? db.user.update({
+                    where,
+                    data: { ...data, passwordHash, ...invalidate },
+                  })
                 : db.user.create({ data: { ...data, passwordHash } });
             }
             default:

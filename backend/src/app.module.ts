@@ -4,6 +4,8 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import { JwtModule } from "@nestjs/jwt";
 import { PrismaService } from "./prisma.service";
 import { AuthController, AuthGuard } from "./auth/auth";
+import { RecoveryController } from "./auth/recovery";
+import { GmailService } from "./auth/gmail";
 import { CrmController } from "./crm/crm.controller";
 import { AdminController } from "./admin/admin.controller";
 @Controller("health")
@@ -29,9 +31,10 @@ class HealthController {
     WorkspaceController,
     HealthController,
     AuthController,
+    RecoveryController,
     CrmController,
     AdminController,
   ],
-  providers: [PrismaService, AuthGuard],
+  providers: [PrismaService, AuthGuard, GmailService],
 })
 export class AppModule {}

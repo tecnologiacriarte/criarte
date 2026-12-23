@@ -3,6 +3,7 @@ docs/
 .vscode/
 .vercel/
 .env*
+**/client_secret*.json
 .visual-review/
 **/node_modules/
 **/dist/

@@ -3,6 +3,7 @@ docs/
 .visual-review/
 .vscode/
 .env*
+**/client_secret*.json
 **/.env*
 **/dist/
 **/node_modules/

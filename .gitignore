@@ -7,3 +7,4 @@ dist/
 coverage/
 .visual-review/
 .vercel/
+client_secret*.json
