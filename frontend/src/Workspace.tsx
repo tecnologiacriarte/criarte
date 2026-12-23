@@ -119,7 +119,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     String(lookup(table, id)?.name || "—");
   const display = (r: Row, [k, , type, , options]: Field) => {
     if (resource === "users" && k === "role" && r.role === "GESTOR")
-      return r.id === user.id ? "Diretora (master)" : "Gestor";
+      return r.owner === "true" ? "Master principal" : "Master";
     const v = value(r, k);
     if (k === "rule" && !v)
       return r.parentId ? "Automático" : "Data específica";
@@ -185,7 +185,19 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             ? new Date(raw).toISOString()
             : raw;
     }
-    if (resource === "users") body.areaAccess = matrix;
+    if (resource === "users") {
+      if (profile === "GESTOR") {
+        if (
+          (editing?.role !== "GESTOR" || editing?.email !== body.email) &&
+          !confirm(
+            "Conceder acesso Master a " +
+              body.email +
+              "? Essa pessoa poderá gerenciar usuários, promover outros masters e controlar o WhatsApp da escola.",
+          )
+        )
+          return;
+      } else body.areaAccess = matrix;
+    }
     void save(body);
   }
   const input = ([k, title, type = "text", optional, choices]: Field) => {
@@ -368,7 +380,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   const actions = (r: Row) =>
     writable &&
     !config.fixed &&
-    !(resource === "users" && r.id === user.id) && (
+    !(resource === "users" && (r.id === user.id || r.owner === "true")) && (
       <div className="tools">
         {resource === "reminders" && !r.completedAt && !r.rule && (
           <button
@@ -657,7 +669,14 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
               ))}
             </div>
           )}
-          {resource === "users" && matrix && (
+          {resource === "users" && profile === "GESTOR" && (
+            <p>
+              <strong>Acesso total.</strong> O perfil Master pode editar todas
+              as áreas, gerenciar o WhatsApp e conceder acesso Master a outros
+              usuários. A conta principal é protegida.
+            </p>
+          )}
+          {resource === "users" && profile !== "GESTOR" && matrix && (
             <AccessMatrix
               value={matrix}
               onChange={setMatrix}

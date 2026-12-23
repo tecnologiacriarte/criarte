@@ -2,7 +2,7 @@
 
 ## WhatsApp da escola
 
-Use uma instância privada dedicada do WAHA Core com a sessão `default`. O acesso ao WhatsApp Web depende do aparelho vinculado. Apenas a diretora gerencia a conexão em **Conversas**. O painel consulta o estado a cada 15 segundos e mostra um alerta se o WAHA falhar ou exigir nova leitura do QR. A tela de conversas busca atualizações a cada 10 segundos enquanto visível.
+Use uma instância privada dedicada do WAHA Core com a sessão `default`. O acesso ao WhatsApp Web depende do aparelho vinculado. Apenas usuários Master gerenciam a conexão em **Conversas**. O painel consulta o estado a cada 15 segundos e mostra um alerta se o WAHA falhar ou exigir nova leitura do QR. A tela de conversas busca atualizações a cada 10 segundos enquanto visível.
 
 | Configuração na API | Configuração no serviço WAHA |
 | --- | --- |

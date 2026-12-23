@@ -303,6 +303,7 @@ export const forms: Record<
           COMERCIAL: "Comercial",
           SECRETARIA: "Secretaria",
           VISUALIZACAO: "Visualização",
+          GESTOR: "Master",
         },
       ],
       [

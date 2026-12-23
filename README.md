@@ -10,6 +10,12 @@ O projeto usa React, TypeScript e Vite no frontend, NestJS no backend e Prisma c
 
 O acesso exige login. A API aplica as permissões de CRM e Administrativo e salva as alterações no PostgreSQL. O WAHA recebe mensagens diretas do WhatsApp. A agenda e os registros manuais de atendimento continuam internos.
 
+## Perfil Master
+
+Em **Usuários**, abra **Editar**, selecione **Master** em **Perfil**, salve e confirme. Também é possível convidar alguém diretamente com esse perfil. Cada master pode editar as sete áreas, administrar o WhatsApp e conceder ou retirar o perfil de outras pessoas. A API identifica masters pelo perfil `GESTOR`. A conta principal, identificada por `ADMIN_EMAIL`, e a própria conta ficam protegidas contra alterações nessa tela e na API.
+
+Para retirar o acesso Master, escolha outro perfil, revise as permissões por área e salve. A mudança de perfil encerra as sessões anteriores da pessoa.
+
 ## Estrutura
 
 ```text

@@ -187,7 +187,8 @@ function School({
               <ThemeToggle theme={theme} onToggle={onToggle} />
               <div className="who">
                 <span>
-                  {data.user.name} · {data.user.role}
+                  {data.user.name} ·{" "}
+                  {data.user.role === "GESTOR" ? "Master" : data.user.role}
                 </span>
                 <span className="profile-avatar" aria-hidden="true">
                   <Icon name="users" size={19} />

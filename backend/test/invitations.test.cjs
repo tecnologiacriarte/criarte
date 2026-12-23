@@ -51,7 +51,11 @@ test(
       }
     });
     await assert.rejects(
-      team.save({ ...director, email: "other@example.org" }, undefined, input),
+      team.save(
+        { ...director, role: "COMERCIAL", email: "other@example.org" },
+        undefined,
+        input,
+      ),
       { status: 403 },
     );
     await assert.rejects(team.save(director, director.id, input), {

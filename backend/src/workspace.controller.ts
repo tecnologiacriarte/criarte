@@ -200,9 +200,12 @@ export class WorkspaceController {
         select: publicUser,
         orderBy: { name: "asc" },
       });
-      result.users = users.map((u) => ({ ...u, areaAccess: effective(u) }));
-      const { GESTOR, ...staff } = presets;
-      result.presets = staff;
+      result.users = users.map((u) => ({
+        ...u,
+        owner: this.team.isOwner(u),
+        areaAccess: effective(u),
+      }));
+      result.presets = presets;
     }
     return result;
   }

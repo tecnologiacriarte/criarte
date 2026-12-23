@@ -80,6 +80,9 @@ export class TeamService {
     private config: ConfigService,
   ) {}
   isMaster(actor: Actor) {
+    return actor.role === Role.GESTOR;
+  }
+  isOwner(actor: Pick<Actor, "role" | "email">) {
     return (
       actor.role === "GESTOR" &&
       actor.email.toLowerCase() ===
@@ -105,6 +108,8 @@ export class TeamService {
         const current = id
           ? await db.user.findUniqueOrThrow({ where: { id } })
           : null;
+        if (current && (current.id === actor.id || this.isOwner(current)))
+          throw new ForbiddenException();
         const resend = input.action === "resend";
         if (resend && (!current?.active || !current.invitationPending))
           throw new ConflictException("O convite não está pendente.");
@@ -134,26 +139,32 @@ export class TeamService {
         )
           throw new BadRequestException("Confira os dados do usuário.");
         if (
+          role !== Role.GESTOR &&
           role !== Role.COMERCIAL &&
           role !== Role.SECRETARIA &&
           role !== Role.VISUALIZACAO
         )
           throw new BadRequestException(
-            "Escolha Comercial, Secretaria ou Visualização.",
+            "Escolha Master, Comercial, Secretaria ou Visualização.",
           );
         const previous = current ? effective(current) : null;
         const areaAccess =
-          !resend && input.areaAccess !== undefined
-            ? parseMatrix(input.areaAccess)
-            : previous && current?.role === role
-              ? previous
-              : presets[role];
+          role === Role.GESTOR
+            ? presets.GESTOR
+            : !resend && input.areaAccess !== undefined
+              ? parseMatrix(input.areaAccess)
+              : previous && current?.role === role
+                ? previous
+                : presets[role];
         const invitationPending =
           !current || current.invitationPending || email !== current.email;
         const send =
           active &&
           invitationPending &&
-          (resend || !current?.active || email !== current.email);
+          (resend ||
+            !current?.active ||
+            email !== current.email ||
+            (role === Role.GESTOR && current.role !== role));
         const invalidate =
           current &&
           (email !== current.email ||
