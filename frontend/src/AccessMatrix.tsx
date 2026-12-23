@@ -23,8 +23,10 @@ export function AccessMatrix({
         </button>
       </div>
       <p>
-        O perfil preenche os níveis iniciais. Cada ajuste vale só para esta
-        pessoa. Atendimento inclui Conversas e Lembretes.
+        Para liberar <strong>Usuários e permissões</strong> e a gestão do
+        WhatsApp, escolha o perfil <strong>Master</strong>. Marcar Editar em
+        todas as áreas mantém o perfil atual. Atendimento inclui Conversas e
+        Lembretes.
       </p>
       {(Object.keys(areaNames) as Area[]).map((area) => (
         <div

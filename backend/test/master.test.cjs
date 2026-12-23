@@ -56,7 +56,24 @@ test(
     await assert.rejects(change(promoted, promoted, "COMERCIAL"), {
       status: 403,
     });
-    await change(promoted, other, "GESTOR");
+    const promote = (actor, email) =>
+      api.save({ user: { ...actor, access: presets.GESTOR } }, "users", {
+        id: other.id,
+        action: "promote",
+        email,
+      });
+    await assert.rejects(promote(other, other.email), { status: 403 });
+    await assert.rejects(promote(promoted, member.email), { status: 409 });
+    const result = await promote(promoted, other.email);
+    assert.match(result.notice, /Usuários e permissões/);
+    const workspace = await api.load({
+      user: {
+        ...other,
+        role: (await read(other)).role,
+        access: presets.GESTOR,
+      },
+    });
+    assert(workspace.users.some((u) => u.id === owner.id));
     assert.equal((await read(other)).role, "GESTOR");
     await change(owner, promoted, "SECRETARIA");
     const back = await read(member);

@@ -12,7 +12,7 @@ O acesso exige login. A API aplica as permissões de CRM e Administrativo e salv
 
 ## Perfil Master
 
-Em **Usuários**, abra **Editar**, selecione **Master** em **Perfil**, salve e confirme. Também é possível convidar alguém diretamente com esse perfil. Cada master pode editar as sete áreas, administrar o WhatsApp e conceder ou retirar o perfil de outras pessoas. A API identifica masters pelo perfil `GESTOR`. A conta principal, identificada por `ADMIN_EMAIL`, e a própria conta ficam protegidas contra alterações nessa tela e na API.
+Em **Usuários e permissões**, clique em **Tornar Master** ao lado da conta ativa, confira o e-mail e confirme. Também é possível selecionar **Master** no campo **Perfil** ao cadastrar ou editar uma pessoa. Marcar **Editar** nas sete áreas mantém o perfil atual. Somente o perfil Master libera a gestão de usuários, permissões e WhatsApp. A API identifica masters pelo perfil `GESTOR`. A conta principal, identificada por `ADMIN_EMAIL`, e a própria conta ficam protegidas contra alterações nessa tela e na API.
 
 Para retirar o acesso Master, escolha outro perfil, revise as permissões por área e salve. A mudança de perfil encerra as sessões anteriores da pessoa.
 

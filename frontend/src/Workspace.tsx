@@ -171,6 +171,13 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
       setBusy(false);
     }
   }
+  function confirmMaster(email: string) {
+    return confirm(
+      "Tornar " +
+        email +
+        " Master? Essa pessoa terá acesso total, inclusive a Usuários e permissões, e poderá promover outros masters e gerenciar o WhatsApp da escola.",
+    );
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
@@ -189,11 +196,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
       if (profile === "GESTOR") {
         if (
           (editing?.role !== "GESTOR" || editing?.email !== body.email) &&
-          !confirm(
-            "Conceder acesso Master a " +
-              body.email +
-              "? Essa pessoa poderá gerenciar usuários, promover outros masters e controlar o WhatsApp da escola.",
-          )
+          !confirmMaster(String(body.email))
         )
           return;
       } else body.areaAccess = matrix;
@@ -393,6 +396,20 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
         <button className="btn ghost sm" onClick={() => open(r)}>
           Editar
         </button>
+        {resource === "users" &&
+          r.role !== "GESTOR" &&
+          r.active === "true" &&
+          r.invitationPending === "false" && (
+            <button
+              className="btn sm"
+              onClick={() => {
+                if (confirmMaster(String(r.email)))
+                  void save({ id: r.id, action: "promote", email: r.email });
+              }}
+            >
+              Tornar Master
+            </button>
+          )}
         {resource === "users" &&
           r.active === "true" &&
           r.invitationPending === "true" && (
@@ -671,9 +688,10 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           )}
           {resource === "users" && profile === "GESTOR" && (
             <p>
-              <strong>Acesso total.</strong> O perfil Master pode editar todas
-              as áreas, gerenciar o WhatsApp e conceder acesso Master a outros
-              usuários. A conta principal é protegida.
+              <strong>Acesso total.</strong> O perfil Master pode acessar
+              Usuários e permissões, editar todas as áreas, gerenciar o WhatsApp
+              e conceder acesso Master a outros usuários. A conta principal é
+              protegida.
             </p>
           )}
           {resource === "users" && profile !== "GESTOR" && matrix && (

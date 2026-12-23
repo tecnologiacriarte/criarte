@@ -110,6 +110,17 @@ export class TeamService {
           : null;
         if (current && (current.id === actor.id || this.isOwner(current)))
           throw new ForbiddenException();
+        const promote = input.action === "promote";
+        if (
+          promote &&
+          (!current?.active ||
+            current.invitationPending ||
+            current.email !== input.email ||
+            current.role === Role.GESTOR)
+        )
+          throw new ConflictException(
+            "Atualize a lista e confira se a conta está ativa e o convite já foi aceito.",
+          );
         const resend = input.action === "resend";
         if (resend && (!current?.active || !current.invitationPending))
           throw new ConflictException("O convite não está pendente.");
@@ -121,15 +132,15 @@ export class TeamService {
           throw new ConflictException(
             "Aguarde um minuto antes de reenviar o convite.",
           );
-        const source = resend && current ? current : input;
+        const source = (resend || promote) && current ? current : input;
         const name = typeof source.name === "string" ? source.name.trim() : "";
         const email =
           typeof source.email === "string"
             ? source.email.trim().toLowerCase()
             : "";
-        const role = source.role;
+        const role = promote ? Role.GESTOR : source.role;
         const active =
-          resend || input.active === "true" || input.active === true;
+          promote || resend || input.active === "true" || input.active === true;
         if (
           !name ||
           name.length > 160 ||
@@ -204,10 +215,24 @@ export class TeamService {
           await db.user.create({
             data: { ...data, sessionVersion: 0, passwordHash: "" },
           });
-        return { send, email };
+        return {
+          send,
+          email,
+          promoted:
+            active &&
+            !invitationPending &&
+            role === Role.GESTOR &&
+            current?.role !== role,
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    if (result.promoted)
+      return {
+        ok: true,
+        notice:
+          "Acesso Master concedido. A pessoa precisa entrar novamente para acessar Usuários e permissões.",
+      };
     if (!result.send) return { ok: true };
     // O envio externo ocorre depois do commit. Em caso de falha, a direção pode reenviar.
     try {
