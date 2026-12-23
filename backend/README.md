@@ -2,6 +2,24 @@
 
 API em NestJS e TypeScript, com Prisma e PostgreSQL.
 
+## Produção no Railway
+
+O serviço `api` usa o `Dockerfile` da raiz. A cada inicialização ele aplica
+as migrações pendentes e executa o seed antes de iniciar o NestJS. O seed
+preserva a senha de um gestor que já existe.
+
+- Configure `DATABASE_URL` e `DIRECT_URL` com `${{Postgres.DATABASE_URL}}`.
+- Use um `JWT_SECRET` aleatório de pelo menos 32 caracteres. Defina
+  `ADMIN_EMAIL` e `ADMIN_PASSWORD` (12 caracteres ou mais) no Railway.
+- Use `WEB_ORIGIN=https://criarte-pi.vercel.app` sem barra final e
+  `PORT=3001` para o domínio atual.
+- Na Vercel, configure `VITE_API_URL=https://api-production-a8347014.up.railway.app/api`
+  no ambiente Production e publique novamente para o Vite incorporar a URL.
+
+Para publicar alterações a partir da raiz, confira a conta com `railway whoami`
+e o projeto `criarte-mvp` com `railway status`. Execute `railway up -s api`.
+Confira `/api/health` e teste o login para validar o acesso às tabelas.
+
 - `src/auth/`: autenticação e controle de acesso.
 - `src/crm/`: contatos, etapas e grupos.
 - `src/admin/`: turmas e produtos.
@@ -78,7 +96,7 @@ npm run db:seed
 npm run dev
 ```
 
-O seed cria o gestor inicial, as permissões dos perfis Comercial e Secretaria e as etapas do funil. Ele não copia os dados fictícios da interface para o banco.
+O seed inicializa o banco vazio com o gestor, as permissões dos perfis Comercial e Secretaria e as etapas do funil.
 
 O comando `npm run dev` inicia frontend e backend. Para executar somente a API, use `npm run dev:backend`.
 
@@ -123,9 +141,9 @@ Na criação de contatos, o corpo aceita `name`, `phone` opcional e `kind` opcio
 
 ## Estado de desenvolvimento
 
-As rotas iniciais estão implementadas, e o build foi validado. A integração com as telas, a validação completa dos fluxos com banco e os serviços externos ainda estão pendentes.
+O frontend usa `GET /api/workspace` para carregar os registros permitidos e `POST /api/workspace/:resource` para salvar alterações. O acesso a usuários e permissões é exclusivo da gestão. A API calcula o preço da venda a partir do produto e verifica a capacidade da turma ao matricular.
 
-A gestão completa de usuários e permissões, a recuperação de senha, os limites de requisições e a auditoria ainda precisam ser implementados.
+A agenda e os registros de atendimento são internos. A recuperação de senha por e-mail, os limites de requisições, a paginação e a auditoria ainda precisam ser implementados.
 
 O `compose.yaml` permanece na raiz para preservar a configuração do banco local. Consulte o [roadmap](../docs/ROADMAP.md) e as [integrações planejadas](src/integrations/README.md).
 

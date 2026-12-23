@@ -8,11 +8,7 @@ O projeto usa React, TypeScript e Vite no frontend, NestJS no backend e Prisma c
 
 ## Estado atual
 
-- **Frontend:** demonstração navegável com agenda, conversas, matrículas e cadastros.
-- **Backend:** autenticação JWT, permissões por perfil e rotas iniciais de CRM e Administrativo.
-- **Em desenvolvimento:** integração das telas com a API, persistência dos dados da interface, WhatsApp e Google Agenda.
-
-A demonstração usa dados fictícios, reiniciados ao atualizar a página ou sair. O formulário de entrada pode consultar a API, mas ainda não abre uma área autenticada integrada às telas.
+O acesso exige login. A API aplica as permissões de CRM e Administrativo e salva as alterações no PostgreSQL. A agenda e o histórico de conversas são internos. WhatsApp e Google Agenda ainda dependem das integrações externas.
 
 ## Estrutura
 
@@ -34,12 +30,10 @@ Na raiz, execute no PowerShell ou no Git Bash:
 
 ```sh
 npm install
-npm run dev:frontend
 ```
 
-Abra [http://localhost:5173](http://localhost:5173) e clique em **Explorar demonstração**. A demonstração não exige login nem conexão com a API.
 
-Para iniciar o backend e testar a autenticação, siga a [configuração do backend](backend/README.md#configuração-local). Depois de preparar o banco e as variáveis de ambiente, `npm run dev` inicia as duas aplicações. A API usa a base `http://localhost:3001/api`; confira seu funcionamento em [GET /api/health](http://localhost:3001/api/health).
+Para iniciar o backend e testar a autenticação, siga a [configuração do backend](backend/README.md#configuração-local). Depois de preparar o banco e as variáveis de ambiente, `npm run dev` inicia as duas aplicações. Abra http://localhost:5173 e entre com a conta cadastrada. A API usa a base `http://localhost:3001/api`; confira seu funcionamento em [GET /api/health](http://localhost:3001/api/health).
 
 ## Configuração do ambiente
 
@@ -71,10 +65,10 @@ Execute na raiz:
 
 ## Documentação e próximos passos
 
-- [Frontend](frontend/README.md): execução, demonstração e identidade visual.
+- [Frontend](frontend/README.md): execução, autenticação e identidade visual.
 - [Backend](backend/README.md): configuração, banco, autenticação e rotas da API.
 - [Git e GitHub](docs/GIT_GITHUB.md): configuração do repositório e envio das alterações.
 - [Roadmap](docs/ROADMAP.md): funcionalidades e próximas entregas.
 - [Integrações](backend/src/integrations/README.md): WhatsApp, Google Agenda e atendimento por IA.
 
-As prioridades são conectar as telas à API, completar os cadastros e validar os fluxos com o banco. Os builds foram validados; a operação completa com serviços externos e infraestrutura de produção ainda está pendente.
+As próximas integrações externas previstas são o WhatsApp e o Google Agenda.

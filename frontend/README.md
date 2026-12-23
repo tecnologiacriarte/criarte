@@ -2,7 +2,7 @@
 
 Interface em React, TypeScript e Vite.
 
-- `src/`: telas, estilos, configuração da marca e demonstrador.
+- `src/`: telas, estilos, configuração da marca e cliente da API.
 - `public/`: logo, favicon e arquivos públicos.
 - `.env.example`: exemplo de configuração da URL da API.
 - `dist/`: saída gerada pelo build.
@@ -16,7 +16,7 @@ npm install
 npm run dev:frontend
 ```
 
-Abra [http://localhost:5173](http://localhost:5173) e clique em **Explorar demonstração**.
+Abra [http://localhost:5173](http://localhost:5173) e entre com uma conta ativa.
 
 Dentro de `frontend`, também é possível executar `npm run dev`. Para compilar, execute `npm run build:frontend` na raiz ou `npm run build` nesta pasta. A saída fica em `frontend/dist`.
 
@@ -59,17 +59,11 @@ A configuração está em [`vercel.json`](../vercel.json), na raiz do repositór
 
 Esses comandos já estão definidos no `vercel.json`; normalmente não é necessário sobrescrevê-los no painel. Veja a [documentação de configuração da Vercel](https://vercel.com/docs/project-configuration).
 
-Para publicar a demonstração, não é necessário cadastrar variáveis de ambiente. Depois do deploy, abra a URL gerada e clique em **Explorar demonstração**.
+Configure VITE_API_URL com o endereço HTTPS do backend incluindo /api. Defina WEB_ORIGIN no backend com a origem pública do site sem barra final.
 
-Para testar o login com uma API publicada, configure `VITE_API_URL` na Vercel com a URL HTTPS do backend, incluindo `/api`, e faça um novo deploy. O backend deve permitir a origem do frontend no CORS. Publicar este frontend não publica o backend; a área integrada à API continua em desenvolvimento.
+## Autenticação
 
-## Demonstração e autenticação
-
-A demonstração reúne visão geral, agenda, conversas, funil de matrículas, contatos, lembretes, cadastros, contratos, vendas e permissões simuladas. Ela usa dados fictícios em memória, reiniciados ao atualizar a página ou sair.
-
-O demonstrador foi adaptado do protótipo original e montado dentro do React. A conversão integral das telas em componentes React e a integração com a API ainda estão pendentes.
-
-O formulário de entrada consulta a API quando ela está disponível, mas ainda não abre uma área autenticada integrada às telas. Para preparar o servidor e o gestor inicial, consulte a [documentação do backend](../backend/README.md).
+O login abre a área da escola com os dados e permissões de GET /workspace. A sessão dura uma hora e fica na aba do navegador. O botão Sair limpa a sessão. Cada gravação usa POST /workspace/:resource e atualiza a consulta. Consulte a [documentação do backend](../backend/README.md) para criar o gestor inicial.
 
 ## Identidade visual
 
@@ -80,7 +74,7 @@ O botão de tema na entrada e no cabeçalho alterna entre os modos claro e escur
 - [Logo](public/logo-criarte.webp) e [favicon](public/favicon.png).
 - [Configuração da marca](src/config/brand.ts).
 - [Paleta de cores](src/styles/theme.css).
-- [Estilos da interface](src/styles/workspace.css) e [estruturas do demonstrador](src/styles/prototype.css).
+- [Estilos da interface](src/styles/workspace.css) e [estilos básicos](src/styles/prototype.css).
 - [Arquivo original em Illustrator](../docs/CriArte.ai) e [protótipo de referência](../docs/prototipo-original.html).
 
 [Voltar ao README principal](../README.md).

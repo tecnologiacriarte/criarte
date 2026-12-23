@@ -1,0 +1,9 @@
+frontend/
+docs/
+.vscode/
+.vercel/
+.env*
+.visual-review/
+**/node_modules/
+**/dist/
+**/.env*

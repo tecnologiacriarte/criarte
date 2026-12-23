@@ -1,0 +1,10 @@
+backend/
+docs/
+.visual-review/
+.vscode/
+.env*
+**/.env*
+**/dist/
+**/node_modules/
+Dockerfile
+compose.yaml

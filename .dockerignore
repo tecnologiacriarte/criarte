@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!backend/
+!backend/package.json
+!backend/tsconfig.json
+!backend/nest-cli.json
+!backend/src/**
+!backend/prisma/**
+**/.env*
