@@ -287,9 +287,11 @@ export function Inbox({
               </small>
               <div>{m.body}</div>
               <small>
-                {m.authorName
-                  ? "Registrado por " + m.authorName
-                  : "Autoria não registrada"}
+                {m.status === "WHATSAPP"
+                  ? "WhatsApp"
+                  : m.authorName
+                    ? "Registrado por " + m.authorName
+                    : "Autoria não registrada"}
               </small>
             </article>
           ))}
@@ -297,7 +299,11 @@ export function Inbox({
         {c && access.atendimento === "EDITAR" && (
           <form
             className="form"
-            key={c.id + ":" + messages.length}
+            key={
+              c.id +
+              ":" +
+              messages.filter((m) => m.status !== "WHATSAPP").length
+            }
             onSubmit={(e) => {
               e.preventDefault();
               const f = e.currentTarget,

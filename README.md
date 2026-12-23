@@ -8,7 +8,7 @@ O projeto usa React, TypeScript e Vite no frontend, NestJS no backend e Prisma c
 
 ## Estado atual
 
-O acesso exige login. A API aplica as permissões de CRM e Administrativo e salva as alterações no PostgreSQL. A agenda e o histórico de conversas são internos. WhatsApp e Google Agenda ainda dependem das integrações externas.
+O acesso exige login. A API aplica as permissões de CRM e Administrativo e salva as alterações no PostgreSQL. O WAHA recebe mensagens diretas do WhatsApp. A agenda e os registros manuais de atendimento continuam internos.
 
 ## Estrutura
 
@@ -71,4 +71,4 @@ Execute na raiz:
 - [Roadmap](docs/ROADMAP.md): funcionalidades e próximas entregas.
 - [Integrações](backend/src/integrations/README.md): WhatsApp, Google Agenda e atendimento por IA.
 
-As próximas integrações externas previstas são o WhatsApp e o Google Agenda.
+A sincronização com o Google Agenda está prevista para uma etapa futura.

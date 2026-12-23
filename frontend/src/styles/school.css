@@ -256,3 +256,41 @@
     font-size: 11px;
   }
 }
+.wa {
+  margin-bottom: 16px;
+  display: grid;
+  gap: 12px;
+}
+.wa .tools {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.wa input {
+  max-width: 100%;
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+}
+.wa img {
+  max-width: 100%;
+  height: auto;
+  background: white;
+  border: 8px solid white;
+}
+.wa p {
+  flex: 1 1 210px;
+}
+.wa-warning,
+.wa-ok {
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-weight: 600;
+  background: #fff1db;
+  color: #863b0b;
+}
+.wa-ok {
+  background: #def7e7;
+  color: #14623f;
+}

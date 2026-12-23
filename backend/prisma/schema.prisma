@@ -57,7 +57,12 @@ model Stage {
   position Int
   contacts Contact[]
 }
+model WhatsAppConnection {
+  id String @id @default("default")
+  phone String
+}
 model Contact {
+  whatsappLid String? @unique
   source String?
   id String @id @default(uuid())
   name String

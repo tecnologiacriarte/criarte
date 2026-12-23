@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Workspace } from "./Workspace";
+import { WhatsApp, useInboxUpdates } from "./WhatsApp";
 import { pageAreas } from "./data";
 import { Recovery } from "./Recovery";
 import { pages, request, api, sessionKey, type Data } from "./data";
@@ -70,6 +71,7 @@ function School({
     available[0] || ["blocked", "Sem áreas disponíveis", "Acesso"];
 
   const [menuOpen, setMenuOpen] = useState(false);
+  useInboxUpdates(current[0] === "conversas", refresh);
 
   useEffect(() => {
     const close = () => {
@@ -208,6 +210,9 @@ function School({
             </span>
           </div>
           <main className="main" id="main" tabIndex={-1}>
+            {data.rows.users && (
+              <WhatsApp token={token} inbox={current[0] === "conversas"} />
+            )}
             {!available.length ? (
               <p className="card">
                 Peça à direção acesso às áreas necessárias para o seu trabalho.

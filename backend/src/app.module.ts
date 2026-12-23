@@ -1,4 +1,5 @@
 import { WorkspaceController } from "./workspace.controller";
+import { WhatsAppController } from "./integrations/whatsapp";
 import { Module, Controller, Get } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { JwtModule } from "@nestjs/jwt";
@@ -29,6 +30,7 @@ class HealthController {
     }),
   ],
   controllers: [
+    WhatsAppController,
     WorkspaceController,
     HealthController,
     AuthController,
