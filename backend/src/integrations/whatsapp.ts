@@ -11,16 +11,38 @@ import {
   Req,
   ServiceUnavailableException,
   UnauthorizedException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ConfigService } from "@nestjs/config";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { Actor, AuthGuard } from "../auth/auth";
+import { Actor, AuthGuard, RequireAccess } from "../auth/auth";
 import { TeamService } from "../auth/invitations";
 import { PrismaService } from "../prisma.service";
 import { onConversation } from "../crm/reminder-rules";
 
 type Session = { status: string; me?: { id: string } };
+type Attachment = { originalname: string; buffer: Buffer };
+const fileTypes = [
+  { mime: "image/jpeg", ext: /\.jpe?g$/i, magic: "ffd8ff" },
+  { mime: "image/png", ext: /\.png$/i, magic: "89504e470d0a1a0a" },
+  { mime: "application/pdf", ext: /\.pdf$/i, magic: "255044462d" },
+];
+function attachment({ originalname, buffer }: Attachment) {
+  const filename = originalname.replace(/[\x00-\x1f/\\]/g, "_").slice(-160);
+  const type = fileTypes.find(
+    ({ ext, magic }) =>
+      ext.test(filename) &&
+      buffer.subarray(0, 8).toString("hex").startsWith(magic),
+  );
+  if (!type)
+    throw new BadRequestException(
+      "Anexe uma imagem JPG, PNG ou um documento PDF válido.",
+    );
+  return { filename, mimetype: type.mime, data: buffer.toString("base64") };
+}
 type Event = {
   session: string;
   event: string;
@@ -67,7 +89,11 @@ export class WhatsAppController {
   private get enabled() {
     return !!(this.url && this.key && this.secret);
   }
-  private async call<T>(path: string, body?: object): Promise<T | null> {
+  private async call<T>(
+    path: string,
+    body?: object,
+    timeout = 6000,
+  ): Promise<T | null> {
     try {
       const res = await fetch(this.url + "/api/" + path, {
         method: body ? "POST" : "GET",
@@ -77,7 +103,7 @@ export class WhatsAppController {
           "Content-Type": "application/json",
         },
         body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(timeout),
         redirect: "error",
       });
       if (res.status === 404 && !body) return null;
@@ -162,6 +188,127 @@ export class WhatsAppController {
     });
     return { ok: true };
   }
+  @Post("send")
+  @UseGuards(AuthGuard)
+  @RequireAccess("atendimento", true)
+  @UseInterceptors(
+    FileInterceptor("file", {
+      limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 1,
+        fields: 3,
+        fieldSize: 24000,
+      },
+    }),
+  )
+  async send(
+    @Req() { user }: { user: Actor },
+    @Body()
+    body: { contactId?: string; text?: string; lastIncomingId?: string },
+    @UploadedFile() upload?: Attachment,
+  ) {
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    const file = upload && attachment(upload);
+    if (
+      typeof body?.contactId !== "string" ||
+      !body.contactId ||
+      (!text && !file) ||
+      text.length > (file ? 1024 : 4096)
+    )
+      throw new BadRequestException(
+        "Confira o contato, a mensagem e o tamanho da legenda.",
+      );
+    if (!this.enabled)
+      throw new ServiceUnavailableException("WhatsApp não configurado.");
+    const contact = await this.db.contact.findUnique({
+      where: { id: body.contactId },
+    });
+    if (!contact) throw new BadRequestException("Contato não encontrado.");
+    const raw = contact.phone?.trim() || "";
+    let phone = raw.replace(/\D/g, "");
+    if (!raw.startsWith("+") && [10, 11].includes(phone.length))
+      phone = "55" + phone;
+    const chatId =
+      contact.whatsappLid && /^\d+@lid$/.test(contact.whatsappLid)
+        ? contact.whatsappLid
+        : /^\+?[\d ().-]+$/.test(raw) && /^[1-9]\d{6,14}$/.test(phone)
+          ? phone + "@c.us"
+          : null;
+    if (!chatId)
+      throw new BadRequestException(
+        "Cadastre um telefone com DDD para este contato.",
+      );
+    const link = await this.connection();
+    const session = link && (await this.call<Session>("sessions/default"));
+    if (
+      !link ||
+      session?.status !== "WORKING" ||
+      !matches(link.phone, session.me)
+    )
+      throw new ServiceUnavailableException(
+        "Peça ao Master para verificar a conexão do WhatsApp da escola.",
+      );
+
+    const image = file?.mimetype.startsWith("image/");
+    const path = file ? (image ? "sendImage" : "sendFile") : "sendText";
+    const result = await this.call<{ id: string }>(
+      path,
+      {
+        session: "default",
+        chatId,
+        ...(file ? { file, caption: text } : { text }),
+      },
+      25000,
+    ).catch(() => null);
+    if (typeof result?.id !== "string" || !result.id)
+      throw new ServiceUnavailableException(
+        "Envio não confirmado. Confira o WhatsApp antes de reenviar.",
+      );
+
+    const content = file
+      ? [`[${image ? "Imagem" : "Documento"}] ${file.filename}`, text]
+          .filter(Boolean)
+          .join("\n")
+      : text;
+    try {
+      await this.db.$transaction(async (db) => {
+        const message = await db.message.create({
+          data: {
+            contactId: contact.id,
+            direction: "SAIDA",
+            status: "WHATSAPP",
+            authorId: user.id,
+            authorName: user.name,
+            body: content,
+            externalId: "waha:" + result.id,
+          },
+        });
+        // Não marcar como lidas mensagens que chegaram durante o envio.
+        if (typeof body.lastIncomingId === "string" && body.lastIncomingId) {
+          const incoming = { contactId: contact.id, direction: "ENTRADA" };
+          const seen = await db.message.findFirst({
+            where: { ...incoming, id: body.lastIncomingId },
+          });
+          if (seen)
+            await db.message.updateMany({
+              where: {
+                ...incoming,
+                readAt: null,
+                createdAt: { lte: seen.createdAt },
+              },
+              data: { readAt: new Date() },
+            });
+        }
+        await onConversation(db, message);
+      });
+    } catch {
+      throw new ServiceUnavailableException(
+        "WhatsApp aceitou o envio, mas o histórico não foi salvo. Não reenvie.",
+      );
+    }
+    return { ok: true };
+  }
+
   @Post("webhook")
   @HttpCode(200)
   async receive(
@@ -211,47 +358,40 @@ export class WhatsAppController {
     const externalId = "waha:" + p.id;
     await this.db.$transaction(async (db) => {
       if (await db.message.findUnique({ where: { externalId } })) return;
-      const phones = number
-        ? variants(number).flatMap((n) =>
-            n.startsWith("55") ? [n, n.slice(2)] : [n],
-          )
-        : [];
+      const international = number ? "+" + number : undefined;
       const found = lid
         ? await db.contact.findUnique({ where: { whatsappLid: lid } })
         : null;
       const [known] =
-        !found && phones.length
+        !found?.phone && international
           ? await db.$queryRaw<
               { id: string }[]
-            >`SELECT id FROM "Contact" WHERE regexp_replace(phone,'[^0-9]','','g')=ANY(${phones}::text[]) ORDER BY phone=${number} DESC, "createdAt" LIMIT 1`
+            >`SELECT id FROM "Contact" WHERE contact_phone_key(phone) = contact_phone_key(${international})`
           : [];
       const contact =
         found ||
         known ||
         (await db.contact.upsert({
-          where: number ? { phone: number } : { whatsappLid: lid! },
+          where: international
+            ? { phone: international }
+            : { whatsappLid: lid! },
           create: {
             name: number ? "+" + number : "Contato do WhatsApp",
-            phone: number,
+            phone: international,
             whatsappLid: lid,
             source: "WhatsApp",
           },
           update: {},
         }));
-      if (lid && known)
+      if (lid && known && !found)
         await db.contact.update({
           where: { id: contact.id },
           data: { whatsappLid: lid },
         });
-      if (
-        found &&
-        !found.phone &&
-        number &&
-        !(await db.contact.findUnique({ where: { phone: number } }))
-      )
+      if (found && !found.phone && international && !known)
         await db.contact.update({
           where: { id: found.id },
-          data: { phone: number },
+          data: { phone: international },
         });
       const result = await db.message.createMany({
         data: [

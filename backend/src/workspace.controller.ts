@@ -11,7 +11,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { isUUID, isISO8601 } from "class-validator";
+import { isUUID, isISO8601, isEmail } from "class-validator";
+import { contactPhone, duplicatePhone } from "./crm/contact";
 import { TeamService } from "./auth/invitations";
 import { AuthGuard, Actor } from "./auth/auth";
 import { PrismaService } from "./prisma.service";
@@ -133,6 +134,28 @@ export class WorkspaceController {
         groups: c.groups.map((g) => g.id),
       }));
       result.children = await db.child.findMany();
+      const interests = await db.classroom.findMany({
+        select: {
+          id: true,
+          name: true,
+          shift: true,
+          ageRange: true,
+          capacity: true,
+          _count: {
+            select: { students: { where: { status: "MATRICULADO" } } },
+          },
+        },
+        orderBy: { name: "asc" },
+      });
+      result.interestOptions = interests.map(
+        ({ capacity, _count, ...room }) => ({
+          ...room,
+          available: Math.max(0, capacity - _count.students),
+        }),
+      );
+      result.kindChanges = await db.contactKindChange.findMany({
+        orderBy: { createdAt: "desc" },
+      });
       result.groups = await db.contactGroup.findMany({
         orderBy: { name: "asc" },
       });
@@ -210,6 +233,27 @@ export class WorkspaceController {
     return result;
   }
 
+  private async saveTransaction(
+    resource: string,
+    write: (db: Prisma.TransactionClient) => Promise<unknown>,
+  ) {
+    // Se o PostgreSQL abortar uma disputa, releia a ocupação antes de tentar de novo.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.db.$transaction(write, {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        });
+      } catch (error) {
+        if (
+          attempt >= 2 ||
+          !["students", "classrooms", "children"].includes(resource) ||
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== "P2034"
+        ) throw error;
+      }
+    }
+  }
+
   @Post(":resource")
   async save(
     @Req() req: { user: Actor },
@@ -236,7 +280,8 @@ export class WorkspaceController {
     if (remove && !key) return invalid("id");
     try {
       if (resource === "users") return await this.team.save(user, key, b);
-      await this.db.$transaction(
+      await this.saveTransaction(
+        resource,
         async (db) => {
           const checkReminders = async (targetType: string) => {
             if (
@@ -276,7 +321,11 @@ export class WorkspaceController {
               const previous = key
                 ? await db.contact.findUniqueOrThrow({
                     where,
-                    select: { stageId: true, groups: { select: { id: true } } },
+                    select: {
+                      kind: true,
+                      stageId: true,
+                      groups: { select: { id: true } },
+                    },
                   })
                 : null;
               const recordStage = async (contact: {
@@ -300,16 +349,64 @@ export class WorkspaceController {
                 });
                 return recordStage(moved);
               }
+              if (b.action === "membership") {
+                if (!key) return invalid("id");
+                const group = { id: id("groupId") };
+                if (typeof b.member !== "boolean") return invalid("member");
+                await db.contactGroup.findUniqueOrThrow({ where: group });
+                await db.contact.update({
+                  where,
+                  data: {
+                    groups: b.member
+                      ? { connect: group }
+                      : { disconnect: group },
+                  },
+                });
+                return onMembership(db, key, previous);
+              }
+              const optional = (field: string, max: number) =>
+                b[field] === undefined
+                  ? undefined
+                  : b[field]
+                    ? text(field, max)
+                    : null;
+              const email = optional("email", 254);
+              if (email && !isEmail(email)) return invalid("e-mail");
+              const kind = !previous
+                ? "LEAD"
+                : b.kind === undefined
+                  ? previous.kind
+                  : choice("kind", ["LEAD", "CLIENTE"] as const);
+              if (previous && key && previous.kind !== kind)
+                await db.contactKindChange.create({
+                  data: {
+                    contactId: key,
+                    fromKind: previous.kind,
+                    toKind: kind,
+                    authorId: user.id,
+                    authorName: user.name,
+                  },
+                });
+              const profile = {
+                kind,
+                source: optional("source", 160),
+                phone: contactPhone(b.phone),
+                email,
+                notes: optional("notes", 5000),
+              };
+              if (b.action === "profile") {
+                if (!key) return invalid("id");
+                return db.contact.update({
+                  where,
+                  data: {
+                    ...profile,
+                    name: b.name === undefined ? undefined : text("name"),
+                  },
+                });
+              }
               const data = {
+                ...profile,
                 name: text("name"),
-                source:
-                  b.source === undefined
-                    ? undefined
-                    : b.source
-                      ? text("source")
-                      : null,
-                phone: b.phone ? text("phone", 32) : null,
-                kind: choice("kind", ["LEAD", "CLIENTE"] as const),
                 ...(b.stageId !== undefined
                   ? { stageId: b.stageId ? id("stageId") : null }
                   : {}),
@@ -327,10 +424,45 @@ export class WorkspaceController {
             }
             case "children": {
               if (remove) return db.child.delete({ where });
+              const birthDate = b.birthDate ? date("birthDate") : null;
+              if (
+                birthDate &&
+                (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.birthDate)) ||
+                  String(b.birthDate) >
+                    new Intl.DateTimeFormat("sv-SE", {
+                      timeZone: "America/Sao_Paulo",
+                    }).format(new Date()))
+              )
+                return invalid("data de nascimento");
+              const age =
+                birthDate || b.age == null || b.age === ""
+                  ? null
+                  : Number(b.age);
+              if (
+                age !== null &&
+                (!/^\d{1,3}$/.test(String(b.age)) || age > 120)
+              )
+                return invalid("idade");
+              const classroom = b.classroomId
+                ? await db.classroom.findUniqueOrThrow({
+                    where: { id: id("classroomId") },
+                  })
+                : null;
+              const shift = b.shift
+                ? choice("shift", ["Manhã", "Tarde", "Integral"])
+                : null;
+              if (classroom?.shift && shift && shift !== classroom.shift)
+                throw new BadRequestException(
+                  "O período não corresponde à turma escolhida.",
+                );
               const data = {
                 name: text("name"),
-                birthDate: b.birthDate ? date("birthDate") : null,
-                interest: b.interest ? text("interest") : null,
+                birthDate,
+                age,
+                classroomId: classroom?.id ?? null,
+                interest:
+                  classroom?.name ?? (b.interest ? text("interest") : null),
+                shift: classroom?.shift || shift,
                 contactId: id("contactId"),
               };
               return key
@@ -342,7 +474,11 @@ export class WorkspaceController {
                 await checkReminders("groups");
                 return db.contactGroup.delete({ where });
               }
-              const data = { name: text("name") };
+              const color =
+                b.color === undefined ? undefined : text("color", 7);
+              if (color !== undefined && !/^#[0-9a-f]{6}$/i.test(color))
+                return invalid("cor");
+              const data = { name: text("name"), color: color?.toLowerCase() };
               return key
                 ? db.contactGroup.update({ where, data })
                 : db.contactGroup.create({ data });
@@ -495,10 +631,7 @@ export class WorkspaceController {
               const data = {
                 name: text("name"),
                 ageRange: text("ageRange"),
-                shift:
-                  b.shift === undefined
-                    ? undefined
-                    : choice("shift", ["Manhã", "Tarde", "Integral"]),
+                shift: choice("shift", ["Manhã", "Tarde", "Integral"]),
                 capacity: integer("capacity"),
               };
               if (
@@ -511,6 +644,11 @@ export class WorkspaceController {
                   "Capacidade menor que o número de alunos.",
                 );
               const teachers = ids("teachers");
+              if (key)
+                await db.child.updateMany({
+                  where: { classroomId: key },
+                  data: { interest: data.name, shift: data.shift },
+                });
               return key
                 ? db.classroom.update({
                     where,
@@ -609,11 +747,14 @@ export class WorkspaceController {
               return invalid("recurso");
           }
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
       return { ok: true };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (resource === "contacts" && error.code === "P2002")
+          throw new ConflictException(duplicatePhone);
+        if (resource === "groups" && error.code === "P2002")
+          throw new ConflictException("Já existe um grupo com esse nome.");
         if (error.code === "P2002")
           throw new ConflictException("Já existe um cadastro com esses dados.");
         if (error.code === "P2003")

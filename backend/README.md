@@ -72,7 +72,47 @@ Para gerar um valor para `JWT_SECRET`:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-As variáveis de WhatsApp e Google presentes no exemplo estão reservadas para integrações futuras e podem permanecer vazias no desenvolvimento atual. Os arquivos `.env` são locais e estão excluídos do Git pelo `.gitignore`.
+Para receber e enviar mensagens pelo WhatsApp, configure o [WAHA](src/integrations/README.md). As variáveis podem ficar vazias no desenvolvimento sem integração. Os arquivos `.env` são locais e estão excluídos do Git pelo `.gitignore`.
+
+## Ficha do contato
+
+Em **Conversas**, a permissão de edição em **Contatos** libera **Editar ficha**. A primeira mensagem de um novo número cria uma ficha com origem WhatsApp. A equipe pode substituir essa origem ao descobrir como a família conheceu a escola.
+
+Todo contato começa como lead. Para mudar o tipo, use **Editar ficha** ou edite o cadastro em **Contatos e grupos**. O histórico mostra cada mudança com data, hora e nome da pessoa que salvou. A migração `20261228020000_contact_kind_changes` registra mudanças futuras e preserva os tipos atuais.
+
+A lista provisória de origens fica em `leadSources` em [frontend/src/data.ts](../frontend/src/data.ts). Os dois formulários também exibem a origem atual do cadastro quando ela não consta na lista.
+
+Em **Contatos e grupos → Grupos**, quem tem permissão de edição em Contatos pode criar grupos, escolher a cor, renomear e excluir. A migração `20261228030000_contact_group_color` atribui azul aos grupos existentes. Em **Conversas → Ficha do contato → Editar grupos**, cada marcação é salva imediatamente. No cadastro completo, selecione os grupos e clique em **Salvar**.
+
+Excluir um grupo mantém os contatos e seus vínculos com outros grupos. Se houver lembretes ou regras associados diretamente ao grupo, revise esses vínculos em **Lembretes** antes de excluir.
+
+## Crianças e vagas
+
+Em **Cadastros → Turmas**, defina nome, faixa etária, período, capacidade e professoras. Em **Cadastros → Alunos**, somente a situação **Matriculado** ocupa vaga. A API verifica novamente a disponibilidade ao salvar a matrícula. Transferências, saídas e exclusões atualizam a ocupação.
+
+Em **Conversas → Ficha do contato** ou ao editar o responsável em **Contatos**, adicione ou edite cada criança. A data de nascimento permite calcular a idade na data local da escola. Sem essa data, informe a idade em anos completos. Uma idade manual permanece igual até ser atualizada.
+
+A turma de interesse fornece o período e as vagas disponíveis. Registrar interesse não reserva vaga. Quem tem acesso a Contatos pode consultar essas informações sem receber a lista de alunos ou professoras. Outras sessões abertas em Conversas, Contatos ou Cadastros consultam atualizações a cada quatro segundos.
+
+A migração `20261229010000_child_classroom` associa os interesses antigos quando o nome corresponde a uma única turma, ignorando caixa e espaços nas pontas. Nos demais casos, a ficha conserva o texto e indica a falta de vínculo. Para exibir as vagas, edite a criança e escolha uma turma cadastrada.
+
+Antes de aplicar a migração `20261228010000_contact_profile` em uma base existente, verifique se há telefones equivalentes. A consulta abaixo retorna apenas os IDs dos cadastros a revisar.
+
+```sql
+WITH digits AS (
+  SELECT id, phone, regexp_replace(phone, '[^0-9]', '', 'g') AS n FROM "Contact"
+), international AS (
+  SELECT id, CASE WHEN trim(phone) NOT LIKE '+%' AND length(n) IN (10, 11)
+    THEN '55' || n ELSE n END AS n FROM digits
+)
+SELECT array_agg(id) AS contatos
+FROM international WHERE n <> ''
+GROUP BY CASE WHEN n ~ '^55[0-9]{2}[6-9][0-9]{7}$'
+  THEN left(n, 4) || '9' || substr(n, 5) ELSE n END
+HAVING count(*) > 1;
+```
+
+Se houver resultados, confira os vínculos e corrija os telefones antes da implantação. A migração bloqueia duplicatas sem apagar ou unir históricos. Números de 10 ou 11 dígitos sem prefixo internacional são tratados como brasileiros. Para outros países, use o prefixo `+` e o código do país.
 
 ### 2. Iniciar o banco
 

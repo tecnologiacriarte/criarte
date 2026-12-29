@@ -64,10 +64,13 @@ model WhatsAppConnection {
 model Contact {
   whatsappLid String? @unique
   source String?
+  email String?
+  notes String?
   id String @id @default(uuid())
   name String
   phone String? @unique
   kind ContactKind @default(LEAD)
+  kindChanges ContactKindChange[]
   stageId String?
   stage Stage? @relation(fields:[stageId],references:[id],onDelete:SetNull)
   children Child[]
@@ -76,17 +79,34 @@ model Contact {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+model ContactKindChange {
+  id String @id @default(uuid())
+  contactId String
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  fromKind ContactKind
+  toKind ContactKind
+  authorId String
+  authorName String
+  createdAt DateTime @default(now())
+  @@index([contactId, createdAt])
+}
 model Child {
   id String @id @default(uuid())
   name String
   birthDate DateTime?
+  age Int?
+  shift String?
   interest String?
+  classroomId String?
+  classroom Classroom? @relation(fields:[classroomId],references:[id],onDelete:SetNull)
+  @@index([classroomId])
   contactId String
   contact Contact @relation(fields:[contactId],references:[id],onDelete:Cascade)
 }
 model ContactGroup {
   id String @id @default(uuid())
   name String @unique
+  color String @default("#2563eb")
   contacts Contact[]
 }
 model Message {
@@ -132,6 +152,7 @@ model Teacher {
   classrooms Classroom[]
 }
 model Classroom {
+  interestedChildren Child[]
   shift String?
   id String @id @default(uuid())
   name String @unique

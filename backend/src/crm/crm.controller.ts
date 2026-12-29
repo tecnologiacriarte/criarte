@@ -1,15 +1,27 @@
-import { Req, Controller, Get, Post, Body, UseGuards } from "@nestjs/common";
+import {
+  Req,
+  Controller,
+  Get,
+  Post,
+  Body,
+  UseGuards,
+  ConflictException,
+} from "@nestjs/common";
+import { contactPhone, duplicatePhone } from "./contact";
 import {
   IsString,
+  IsEmail,
   IsOptional,
   IsEnum,
   MinLength,
   MaxLength,
 } from "class-validator";
-import { ContactKind } from "@prisma/client";
+import { ContactKind, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma.service";
 import { Actor, AuthGuard, RequireAccess } from "../auth/auth";
 class ContactDto {
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
+  @IsOptional() @IsString() @MaxLength(5000) notes?: string;
   @IsOptional() @IsString() @MaxLength(160) source?: string;
   @IsString() @MinLength(1) name!: string;
   @IsOptional() @IsString() phone?: string;
@@ -31,10 +43,21 @@ export class CrmController {
       ? contacts.map(({ stageId, ...c }) => c)
       : contacts;
   }
-  @Post("contacts") @RequireAccess("contatos", true) create(
+  @Post("contacts") @RequireAccess("contatos", true) async create(
     @Body() dto: ContactDto,
   ) {
-    return this.db.contact.create({ data: dto });
+    try {
+      return await this.db.contact.create({
+        data: { ...dto, kind: "LEAD", phone: contactPhone(dto.phone) },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      )
+        throw new ConflictException(duplicatePhone);
+      throw error;
+    }
   }
   @Get("stages") @RequireAccess("funil") stages() {
     return this.db.stage.findMany({ orderBy: { position: "asc" } });

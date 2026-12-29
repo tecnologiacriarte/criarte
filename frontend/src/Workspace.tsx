@@ -1,12 +1,19 @@
 import { Overview, SalesMetrics, activeIn, Stats, isoDay } from "./Overview";
 import {
   Calendar,
+  ContactOptions,
+  GroupLabel,
+  GroupLabels,
+  KindHistory,
   Inbox,
   ContractFields,
   printContract,
   family,
 } from "./SchoolViews";
 import { statuses } from "./data";
+import { contactFilter, emptyContactFilters } from "./contactFilters";
+import { ChildFields, Children, vacancies } from "./Children";
+import { ageLabel } from "./childAge";
 import { AccessMatrix } from "./AccessMatrix";
 import { pageAreas, type Matrix } from "./data";
 import { useEffect, useState, type FormEvent } from "react";
@@ -45,9 +52,14 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   const [profile, setProfile] = useState("COMERCIAL");
 
   const tabs = page.slice(4);
-  const [resource, setResource] = useState(tabs[0]);
+  const [resource, setResource] = useState(
+    location.hash === "#contatos/grupos" && tabs.includes("groups")
+      ? "groups"
+      : tabs[0],
+  );
   const [editing, setEditing] = useState<Row | null>(null);
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(emptyContactFilters);
 
   const focusId = location.hash.split("/")[1];
   const focused = rows.contacts?.find((c) => c.id === focusId);
@@ -110,6 +122,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   );
   const editFields = visibleFields.filter(
     ([key]) =>
+      !(resource === "contacts" && key === "kind" && !editing?.id) &&
       (key !== "stageId" || access.funil === "EDITAR") &&
       (key !== "dueAt" || rule === "DATA"),
   );
@@ -118,6 +131,12 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   const label = (table: string, id: string) =>
     String(lookup(table, id)?.name || "—");
   const display = (r: Row, [k, , type, , options]: Field) => {
+    if (resource === "children" && k === "age")
+      return ageLabel(String(r.birthDate || ""), String(r.age ?? "")) || "—";
+    if (resource === "children" && k === "classroomId") {
+      const room = lookup("interestOptions", String(r.classroomId));
+      return room ? vacancies(Number(room.available)) : "—";
+    }
     if (resource === "users" && k === "role" && r.role === "GESTOR")
       return r.owner === "true" ? "Master principal" : "Master";
     const v = value(r, k);
@@ -131,7 +150,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     if (type === "date") return day(v);
     if (type === "money") return money(Number(v));
     if (type && rows[type]) return label(type, v);
-    return options?.[v] || v;
+    return options && Object.hasOwn(options, v) ? options[v] : v;
   };
   function open(r: Row = { id: "" }) {
     setTarget(String(r.targetType || "contacts"));
@@ -185,6 +204,8 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     for (const [k, , type] of editFields) {
       if (type === "readonly") continue;
       const raw = String(fields.get(k) || "");
+      if (resource === "contacts" && k === "kind" && raw === editing?.kind)
+        continue;
       body[k] =
         type === "multi"
           ? fields.getAll(k)
@@ -226,6 +247,18 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           {title} · {choices?.[raw] || raw}
         </div>
       );
+    if (type === "color")
+      return (
+        <label key={k}>
+          {title}
+          <input
+            {...props}
+            type="color"
+            className="group-color"
+            defaultValue={raw || "#2563eb"}
+          />
+        </label>
+      );
     if (type === "multi")
       return (
         <fieldset key={k}>
@@ -238,7 +271,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 value={r.id}
                 defaultChecked={!!editing?.[k]?.includes(r.id)}
               />
-              {r.name}
+              {k === "groups" ? <GroupLabel group={r} /> : r.name}
             </label>
           ))}
           {!rows[k].length && "Nenhum cadastro."}
@@ -269,7 +302,9 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             {k === "shift" && resource === "classrooms" && (
               <option value="">Selecione o período</option>
             )}
-            {choices ? (
+            {choices && resource === "contacts" ? (
+              <ContactOptions choices={choices} value={raw} />
+            ) : choices ? (
               Object.entries(choices)
                 .filter(([v]) => k !== "targetType" || !!rows[v])
                 .map(([v, t]) => (
@@ -315,13 +350,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           <input
             {...props}
             type={type === "money" ? "number" : type}
-            list={
-              k === "source"
-                ? "sources"
-                : k === "category"
-                  ? "categories"
-                  : undefined
-            }
+            list={k === "category" ? "categories" : undefined}
             autoComplete="off"
             min={type === "number" ? 1 : type === "money" ? 0 : undefined}
             step={type === "money" ? "0.01" : undefined}
@@ -347,25 +376,14 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   for (const m of rows.messages || [])
     if (m.direction !== "NOTA")
       last.set(String(m.contactId), String(m.createdAt));
+  const contacts =
+    resource === "contacts" ? contactFilter(rows.children, filters) : null;
   const matches = records.filter((r) => {
+    if (contacts)
+      return contacts.matches(r, () =>
+        visibleFields.map((field) => display(r, field)),
+      );
     if (resource === "students" && filter && r.status !== filter) return false;
-    if (
-      resource === "contacts" &&
-      search &&
-      family(rows.children, r.id)
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
-      (!filter || filter === r.kind || r.groups.includes(filter))
-    )
-      return true;
-
-    if (
-      filter &&
-      resource === "contacts" &&
-      r.kind !== filter &&
-      !r.groups.includes(filter)
-    )
-      return false;
     if (filter && resource === "messages" && r.contactId !== filter)
       return false;
     if (
@@ -452,7 +470,13 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           <button
             className="btn ghost sm"
             onClick={() => {
-              if (confirm("Excluir este registro? Esta ação é permanente."))
+              if (
+                confirm(
+                  resource === "groups"
+                    ? `Excluir o grupo “${r.name}”? Os contatos serão mantidos.`
+                    : "Excluir este registro? Esta ação é permanente.",
+                )
+              )
                 void save({ id: r.id, action: "delete" });
             }}
           >
@@ -474,6 +498,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 setEditing(null);
                 setSearch("");
                 setFilter("");
+                setFilters(emptyContactFilters);
                 setError("");
                 setNotice("");
               }}
@@ -499,21 +524,10 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             ))}
           </select>
         )}
-        {resource === "contacts" && (
-          <select
-            aria-label="Filtro de contatos"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">Todos</option>
-            <option value="LEAD">Leads</option>
-            <option value="CLIENTE">Clientes</option>
-            {rows.groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
+        {contacts && (
+          <small role="status">
+            {matches.length} de {records.length} contatos
+          </small>
         )}
         {resource === "messages" && (
           <select
@@ -537,7 +551,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             onChange={(e) => setFilter(e.target.value)}
           />
         )}
-        {resource !== "stages" && (
+        {resource !== "stages" && !contacts && (
           <input
             type="search"
             value={search}
@@ -552,11 +566,94 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           </button>
         )}
       </div>
-      {resource === "messages" && (
-        <p>
-          Histórico interno da escola. Registrar uma conversa aqui não envia
-          mensagens pelo WhatsApp.
-        </p>
+      {contacts && (
+        <div
+          className="card contact-filters"
+          role="search"
+          aria-label="Filtrar contatos"
+        >
+          <label>
+            Buscar
+            <input
+              type="search"
+              placeholder="Nome ou telefone"
+              value={filters.search}
+              onChange={(e) =>
+                setFilters({ ...filters, search: e.target.value })
+              }
+            />
+          </label>
+          <label>
+            Grupo
+            <select
+              value={filters.group}
+              onChange={(e) =>
+                setFilters({ ...filters, group: e.target.value })
+              }
+            >
+              <option value="">Todos os grupos</option>
+              {rows.groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Tipo
+            <select
+              value={filters.kind}
+              onChange={(e) => setFilters({ ...filters, kind: e.target.value })}
+            >
+              <option value="">Todos os tipos</option>
+              <option value="LEAD">Leads</option>
+              <option value="CLIENTE">Clientes</option>
+            </select>
+          </label>
+          <label>
+            Turma de interesse
+            <select
+              value={filters.interest}
+              onChange={(e) =>
+                setFilters({ ...filters, interest: e.target.value })
+              }
+            >
+              <option value="">Todas as turmas</option>
+              {contacts.interests.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {rows.stages && (
+            <label>
+              Etapa do funil
+              <select
+                value={filters.stage}
+                onChange={(e) =>
+                  setFilters({ ...filters, stage: e.target.value })
+                }
+              >
+                <option value="">Todas as etapas</option>
+                <option value="none">Sem etapa</option>
+                {rows.stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            className="chip"
+            type="button"
+            disabled={!Object.values(filters).some(Boolean)}
+            onClick={() => setFilters(emptyContactFilters)}
+          >
+            Limpar filtros
+          </button>
+        </div>
       )}
       {resource === "events" && (
         <p>
@@ -622,25 +719,32 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 : "A pessoa receberá um convite por e-mail para definir a própria senha. Contas inativas só recebem o convite ao serem ativadas."}
             </p>
           )}
-          <datalist id="sources">
-            {[
-              "Indicação",
-              "Instagram",
-              "Google",
-              "Facebook",
-              "WhatsApp",
-              "Site",
-              "Visita presencial",
-            ].map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </datalist>
+          {resource === "contacts" && !editing.id && (
+            <p>Todo contato novo começa como lead.</p>
+          )}
           <datalist id="categories">
             {["Uniforme", "Material", "Evento", "Outros"].map((o) => (
               <option key={o}>{o}</option>
             ))}
           </datalist>
-          <div className="grid g2">{editFields.map(input)}</div>
+          <div className="grid g2">
+            {resource === "children" ? (
+              <>
+                {editFields
+                  .filter(([key]) => key === "name" || key === "contactId")
+                  .map(input)}
+                <ChildFields
+                  child={editing}
+                  rooms={rows.interestOptions || []}
+                />
+              </>
+            ) : (
+              editFields.map(input)
+            )}
+          </div>
+          {resource === "contacts" && editing.id && (
+            <KindHistory rows={rows} id={editing.id} />
+          )}
           {resource === "contracts" && (
             <ContractFields
               key={student}
@@ -741,9 +845,24 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           </div>
         </form>
       )}
+      {resource === "contacts" && editing?.id && (
+        <div className="card">
+          <Children
+            key={editing.id}
+            contactId={editing.id}
+            childrenRows={rows.children}
+            rooms={rows.interestOptions || []}
+            canEdit={writable}
+            token={token}
+            refresh={refresh}
+          />
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {resource === "messages" ? (
         <Inbox
+          token={token}
+          refresh={refresh}
           rows={rows}
           access={access}
           filter={filter}
@@ -828,10 +947,45 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 </tr>
               )}
               {matches.map((r) => (
-                <tr key={r.id}>
+                <tr
+                  key={r.id}
+                  className={
+                    contacts && rows.messages ? "contact-row" : undefined
+                  }
+                  onClick={
+                    contacts && rows.messages
+                      ? (event) => {
+                          if (
+                            (event.target as Element).closest(
+                              "a, button, input, select, textarea, summary",
+                            ) ||
+                            window.getSelection()?.toString()
+                          )
+                            return;
+                          location.hash = "conversas/" + r.id;
+                        }
+                      : undefined
+                  }
+                >
                   {visibleFields.map((f) => (
                     <td key={f[0]}>
-                      {f[0] === "content" ? (
+                      {contacts && rows.messages && f[0] === "name" ? (
+                        <a href={"#conversas/" + r.id}>{r.name}</a>
+                      ) : resource === "contacts" && f[0] === "groups" ? (
+                        <GroupLabels
+                          groups={rows.groups.filter((g) =>
+                            r.groups.includes(g.id),
+                          )}
+                        />
+                      ) : resource === "groups" && f[0] === "color" ? (
+                        <span className="group-label">
+                          <span
+                            aria-hidden="true"
+                            style={{ backgroundColor: String(r.color) }}
+                          />
+                          {r.color}
+                        </span>
+                      ) : f[0] === "content" ? (
                         <details>
                           <summary>Ler contrato</summary>
                           <button
@@ -874,7 +1028,9 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                     <>
                       <td>{activeIn(rows.students, r.id)}</td>
                       <td>
-                        {Number(r.capacity) - activeIn(rows.students, r.id)}
+                        {vacancies(
+                          Number(r.capacity) - activeIn(rows.students, r.id),
+                        )}
                       </td>
                     </>
                   )}

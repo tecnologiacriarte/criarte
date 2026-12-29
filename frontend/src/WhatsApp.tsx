@@ -192,12 +192,6 @@ export function WhatsApp({ token, inbox }: { token: string; inbox: boolean }) {
           </p>
         </div>
       )}
-      {inbox && state === "CONNECTED" && (
-        <small>
-          Mensagens diretas chegam aqui. Para responder, use o WhatsApp da
-          escola.
-        </small>
-      )}
     </section>
   );
 }
@@ -222,11 +216,143 @@ export function useInboxUpdates(
         pending = false;
       }
     };
-    const timer = setInterval(check, 10000);
+    const timer = setInterval(check, 4000);
     document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
   }, [enabled]);
+}
+
+export function Reply({
+  token,
+  contactId,
+  lastIncomingId,
+  refresh,
+}: {
+  token: string;
+  contactId: string;
+  lastIncomingId?: string;
+  refresh: () => Promise<void>;
+}) {
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<File>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const limit = file ? 1024 : 4096;
+  const tooLarge = !!file && file.size > 5 * 1024 * 1024;
+  const invalid = tooLarge || text.length > limit || (!text.trim() && !file);
+
+  async function send() {
+    if (busy || invalid) return;
+    setBusy(true);
+    setError("");
+    const data = new FormData();
+    data.set("contactId", contactId);
+    data.set("text", text);
+    if (lastIncomingId) data.set("lastIncomingId", lastIncomingId);
+    if (file) data.set("file", file);
+    try {
+      const response = await fetch(api + "/whatsapp/send", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        body: data,
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null);
+        setError(
+          response.status === 403
+            ? "Seu perfil não permite enviar mensagens."
+            : response.status === 401
+              ? "Sessão expirada. Entre novamente."
+              : detail?.message || "Confira o WhatsApp antes de reenviar.",
+        );
+        return;
+      }
+      setText("");
+      setFile(undefined);
+      await refresh().catch(() =>
+        setError("Mensagem enviada. Aguardando atualização do histórico."),
+      );
+    } catch {
+      setError("Envio não confirmado. Confira o WhatsApp antes de reenviar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="wa-reply"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      <textarea
+        aria-label="Resposta pelo WhatsApp"
+        disabled={busy}
+        rows={2}
+        value={text}
+        maxLength={limit}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={file ? "Adicionar legenda…" : "Escreva uma mensagem…"}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+      />
+      <input
+        hidden
+        ref={input}
+        type="file"
+        accept=".png,.jpg,.jpeg,.pdf"
+        onChange={(e) => {
+          setFile(e.target.files?.[0]);
+          setError("");
+          e.target.value = "";
+        }}
+      />
+      {file && (
+        <div>
+          {file.name}{" "}
+          <button
+            type="button"
+            className="chip"
+            disabled={busy}
+            onClick={() => setFile(undefined)}
+          >
+            Remover
+          </button>
+        </div>
+      )}
+      <div className="tools">
+        <button
+          type="button"
+          className="chip"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          Anexar
+        </button>
+        <button className="btn sm" disabled={busy || invalid}>
+          {busy ? "Enviando…" : "Enviar pelo WhatsApp"}
+        </button>
+      </div>
+      <small>JPG, PNG ou PDF até 5 MB · Shift + Enter para nova linha</small>
+      {(tooLarge || text.length > limit || error) && (
+        <span role="alert" className="wa-warning">
+          {tooLarge
+            ? "O arquivo excede 5 MB."
+            : text.length > limit
+              ? "Reduza a legenda para 1024 caracteres."
+              : error}
+        </span>
+      )}
+    </form>
+  );
 }

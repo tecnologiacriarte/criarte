@@ -8,7 +8,7 @@ O projeto usa React, TypeScript e Vite no frontend, NestJS no backend e Prisma c
 
 ## Estado atual
 
-O acesso exige login. A API aplica as permissões de CRM e Administrativo e salva as alterações no PostgreSQL. O WAHA recebe mensagens diretas do WhatsApp. A agenda e os registros manuais de atendimento continuam internos.
+O acesso exige login. A API aplica as permissões de CRM e Administrativo e salva as alterações no PostgreSQL. Em Conversas, a equipe recebe e envia mensagens diretas pelo WhatsApp da escola via WAHA. A agenda e os registros manuais de atendimento continuam internos.
 
 ## Perfil Master
 

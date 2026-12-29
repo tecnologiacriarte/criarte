@@ -177,12 +177,152 @@
   background: var(--blue2);
   border-radius: 8px;
 }
+.person.unread {
+  border-left: 4px solid #219363;
+}
+.person.unread .tag {
+  margin-left: 6px;
+  background: #def7e7;
+  color: #14623f;
+}
+.person .preview {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.thread-layout .card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wa-reply {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+.wa-reply textarea {
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+}
+.wa-reply .tools {
+  justify-content: space-between;
+  margin: 0;
+}
+.wa-reply .btn {
+  background: #157549;
+  color: white;
+}
+.wa-reply .btn:disabled {
+  opacity: .6;
+  cursor: default;
+}
+.thread-layout summary {
+  cursor: pointer;
+  font-size: 13px;
+}
 .thread-layout aside:first-child {
   max-height: 660px;
   overflow: auto;
 }
 .thread-layout h4 {
   margin: 18px 0 5px;
+}
+.contact-profile {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+.contact-profile dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.child-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.child-list article {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.child-list article > span {
+  font-size: 12px;
+}
+.child-list .tools {
+  margin: 4px 0 0;
+}
+.child-list .contact-profile {
+  margin: 0;
+}
+.contact-profile output, .form output {
+  display: block;
+  padding: 10px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.contact-profile dd {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+}
+.contact-profile label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.contact-profile input, .contact-profile textarea, .contact-profile select {
+  width: 100%;
+  min-width: 0;
+}
+.kind-history {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.kind-history summary {
+  cursor: pointer;
+}
+.group-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.group-label > span {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.group-picker {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.group-picker .check {
+  margin-top: 8px;
+  cursor: pointer;
+}
+.flow input.group-color {
+  height: 44px;
+  width: 100%;
+  padding: 3px;
+  cursor: pointer;
 }
 .thread-layout .form {
   margin-top: 14px;
@@ -221,6 +361,35 @@
 }
 .live .scroll table {
   min-width: 100%;
+}
+.contact-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.contact-filters label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.contact-filters label, .contact-filters select, .contact-filters input {
+  min-width: 0;
+  width: 100%;
+}
+.contact-filters .chip {
+  min-height: 40px;
+}
+.contact-row {
+  cursor: pointer;
+}
+.contact-row:hover, .contact-row:focus-within {
+  background: var(--blue2);
+}
+.contact-row td:first-child a {
+  font-weight: 600;
+  color: var(--brand-link);
 }
 .live .scroll th {
   white-space: nowrap;

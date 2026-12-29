@@ -114,6 +114,32 @@ export type Field = [
   Record<string, string>?,
 ];
 const name: Field = ["name", "Nome"];
+export const contactKinds: Record<string, string> = {
+  LEAD: "Lead",
+  CLIENTE: "Cliente",
+};
+// Lista provisória até a confirmação da escola.
+const leadSources = [
+  "Indicação",
+  "Instagram",
+  "Google",
+  "Facebook",
+  "WhatsApp",
+  "Site",
+  "Visita presencial",
+];
+export const sourceOptions = {
+  "": "Não informada",
+  ...Object.fromEntries(leadSources.map((source) => [source, source])),
+};
+export const contactProfile: Field[] = [
+  ["name", "Nome do responsável", "text"],
+  ["kind", "Tipo de contato", "select", false, contactKinds],
+  ["phone", "Telefone", "tel", true],
+  ["email", "E-mail", "email", true],
+  ["source", "Origem do lead", "select", true, sourceOptions],
+  ["notes", "Observações", "textarea", true],
+];
 const contact: Field = ["contactId", "Responsável", "contacts"];
 const shift: Field = [
   "shift",
@@ -143,10 +169,7 @@ export const forms: Record<
     title: "Contatos",
     create: "Novo contato",
     fields: [
-      name,
-      ["phone", "Telefone", "tel", true],
-      ["source", "Origem do lead", "text", true],
-      ["kind", "Tipo", "select", false, { LEAD: "Lead", CLIENTE: "Cliente" }],
+      ...contactProfile,
       ["stageId", "Etapa", "stages", true],
       ["groups", "Grupos", "multi", true],
     ],
@@ -158,10 +181,17 @@ export const forms: Record<
       name,
       contact,
       ["birthDate", "Nascimento", "date", true],
+      ["age", "Idade", "number", true],
       ["interest", "Turma de interesse", "text", true],
+      ["classroomId", "Vagas livres", "interestOptions", true],
+      ["shift", "Período", "text", true],
     ],
   },
-  groups: { title: "Grupos", create: "Novo grupo", fields: [name] },
+  groups: {
+    title: "Grupos",
+    create: "Novo grupo",
+    fields: [name, ["color", "Cor do grupo", "color"]],
+  },
   stages: {
     title: "Etapas",
     create: "Nova etapa",
@@ -233,7 +263,7 @@ export const forms: Record<
       name,
       ["ageRange", "Faixa etária"],
       shift,
-      ["capacity", "Vagas", "number"],
+      ["capacity", "Capacidade", "number"],
       ["teachers", "Professoras", "multi", true],
     ],
   },

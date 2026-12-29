@@ -71,7 +71,7 @@ function School({
     available[0] || ["blocked", "Sem áreas disponíveis", "Acesso"];
 
   const [menuOpen, setMenuOpen] = useState(false);
-  useInboxUpdates(current[0] === "conversas", refresh);
+  useInboxUpdates(["conversas", "contatos", "cadastros"].includes(current[0]), refresh);
 
   useEffect(() => {
     const close = () => {

@@ -1,5 +1,15 @@
-import { useState } from "react";
-import { calendars, type Data, type Row } from "./data";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Reply } from "./WhatsApp";
+import { Children } from "./Children";
+import { ageLabel } from "./childAge";
+import {
+  calendars,
+  contactKinds,
+  contactProfile,
+  request,
+  type Data,
+  type Row,
+} from "./data";
 import { isoDay, monday, plusDays, unread } from "./Overview";
 
 const stamp = (d: string) =>
@@ -13,10 +23,9 @@ export function family(children: Row[], id: string) {
     .map((c) =>
       [
         c.name,
-        c.birthDate
-          ? String(c.birthDate).slice(0, 10).split("-").reverse().join("/")
-          : null,
+        ageLabel(String(c.birthDate || ""), String(c.age ?? "")),
         c.interest,
+        c.shift,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -200,7 +209,208 @@ export function Calendar({
     </section>
   );
 }
+export function KindHistory({ rows, id }: { rows: Data["rows"]; id: string }) {
+  const changes = rows.kindChanges?.filter((change) => change.contactId === id);
+  if (!changes?.length) return null;
+  return (
+    <details className="kind-history">
+      <summary>Histórico de tipo ({changes.length})</summary>
+      {changes.map((change) => (
+        <p key={change.id}>
+          <b>
+            {contactKinds[String(change.fromKind)]} →{" "}
+            {contactKinds[String(change.toKind)]}
+          </b>
+          <br />
+          {change.authorName} · {stamp(String(change.createdAt))}
+        </p>
+      ))}
+    </details>
+  );
+}
+
+export function ContactOptions({
+  choices,
+  value,
+}: {
+  choices: Record<string, string>;
+  value: string;
+}) {
+  return (
+    <>
+      {value && !Object.hasOwn(choices, value) && (
+        <option value={value}>{value}</option>
+      )}
+      {Object.entries(choices).map(([key, label]) => (
+        <option key={key} value={key}>
+          {label}
+        </option>
+      ))}
+    </>
+  );
+}
+
+function ContactProfile({
+  contact,
+  canEdit,
+  token,
+  refresh,
+}: {
+  contact: Row;
+  canEdit: boolean;
+  token: string;
+  refresh: () => Promise<void>;
+}) {
+  const [editing, setEditing] = useState<Row>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!editing || !canEdit)
+    return (
+      <>
+        <dl className="contact-profile">
+          {contactProfile.map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>
+                {key === "kind"
+                  ? contactKinds[String(contact.kind)]
+                  : contact[key] || "Não informado"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {canEdit && (
+          <button
+            className="chip"
+            onClick={() => {
+              setError("");
+              setEditing(contact);
+            }}
+          >
+            Editar ficha
+          </button>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </>
+    );
+  return (
+    <form
+      className="contact-profile"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        const data = new FormData(event.currentTarget);
+        const changes: Record<string, string> = {};
+        for (const [key] of contactProfile) {
+          const value = String(data.get(key) ?? "").trim();
+          if (value !== (editing[key] || "")) changes[key] = value;
+        }
+        if (!Object.keys(changes).length) {
+          setEditing(undefined);
+          setError("");
+          return;
+        }
+        setBusy(true);
+        setError("");
+        try {
+          await request(token, "contacts", {
+            action: "profile",
+            id: contact.id,
+            ...changes,
+          });
+          await refresh().catch(() =>
+            setError("Ficha salva. Aguardando atualização dos dados."),
+          );
+          setEditing(undefined);
+        } catch (err) {
+          setError(
+            err instanceof TypeError
+              ? "Falha de conexão. Confira os dados e tente novamente."
+              : (err as Error).message,
+          );
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {contactProfile.map(([key, label, type, optional, choices]) => {
+        const props = {
+          name: key,
+          defaultValue: String(editing[key] || ""),
+          required: !optional,
+          disabled: busy,
+        };
+        return (
+          <label key={key}>
+            {label}
+            {choices ? (
+              <select {...props}>
+                <ContactOptions choices={choices} value={props.defaultValue} />
+              </select>
+            ) : type === "textarea" ? (
+              <textarea {...props} rows={4} maxLength={5000} />
+            ) : (
+              <input
+                {...props}
+                type={type}
+                maxLength={key === "phone" ? 32 : key === "email" ? 254 : 160}
+              />
+            )}
+          </label>
+        );
+      })}
+      {error && (
+        <p role="alert" className="wa-warning">
+          {error}
+        </p>
+      )}
+      <div className="tools">
+        <button className="btn sm" disabled={busy}>
+          {busy ? "Salvando…" : "Salvar ficha"}
+        </button>
+        <button
+          type="button"
+          className="chip"
+          disabled={busy}
+          onClick={() => {
+            setEditing(undefined);
+            setError("");
+          }}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function GroupLabel({ group }: { group: Row }) {
+  return (
+    <span className="group-label">
+      <span
+        aria-hidden="true"
+        style={{ backgroundColor: String(group.color) }}
+      />
+      {group.name}
+    </span>
+  );
+}
+
+export function GroupLabels({ groups }: { groups: Row[] }) {
+  return groups.length ? (
+    <div className="group-labels">
+      {groups.map((group) => (
+        <GroupLabel key={group.id} group={group} />
+      ))}
+    </div>
+  ) : (
+    <span>Sem grupos</span>
+  );
+}
+
 export function Inbox({
+  token,
+  refresh,
   rows: r,
   access,
   filter,
@@ -208,6 +418,8 @@ export function Inbox({
   search,
   save,
 }: {
+  token: string;
+  refresh: () => Promise<void>;
   rows: Data["rows"];
   access: Data["access"];
   filter: string;
@@ -217,26 +429,43 @@ export function Inbox({
 }) {
   const ids = unread(r.messages);
   const last = new Map<string, Row>();
-  for (const m of r.messages) last.set(String(m.contactId), m);
+  const query = search.trim().toLowerCase();
+  const matching = new Set<string>();
+  for (const m of r.messages) {
+    last.set(String(m.contactId), m);
+    if (query && String(m.body).toLowerCase().includes(query))
+      matching.add(String(m.contactId));
+  }
   const contacts = r.contacts
-    .filter((c) =>
-      [
-        c.name,
-        c.phone,
-        family(r.children, c.id),
-        ...r.messages.filter((m) => m.contactId === c.id).map((m) => m.body),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase()),
+    .filter(
+      (c) =>
+        !query ||
+        matching.has(c.id) ||
+        [c.name, c.phone, family(r.children, c.id)]
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
     )
-    .sort((a, b) =>
-      String(last.get(b.id)?.createdAt || "").localeCompare(
-        String(last.get(a.id)?.createdAt || ""),
-      ),
+    .sort(
+      (a, b) =>
+        Number(ids.has(b.id)) - Number(ids.has(a.id)) ||
+        String(last.get(b.id)?.createdAt || "").localeCompare(
+          String(last.get(a.id)?.createdAt || ""),
+        ),
     );
   const c = contacts.find((c) => c.id === filter) || contacts[0];
   const messages = r.messages.filter((m) => m.contactId === c?.id);
+  const thread = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useLayoutEffect(() => {
+    if (c && c.id !== filter) select(c.id);
+    follow.current = true;
+  }, [c?.id, filter, select]);
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (el && (follow.current || messages.at(-1)?.direction === "SAIDA"))
+      el.scrollTop = el.scrollHeight;
+  }, [c?.id, messages.at(-1)?.id]);
   const stage = r.stages?.find((s) => s.id === c?.stageId);
   const groups = r.groups?.filter((g) => c?.groups?.includes(g.id));
   return (
@@ -248,10 +477,15 @@ export function Inbox({
           <button
             key={person.id}
             onClick={() => select(person.id)}
-            className={"person " + (person.id === c?.id ? "chosen" : "")}
+            className={
+              "person " +
+              (person.id === c?.id ? "chosen " : "") +
+              (ids.has(person.id) ? "unread" : "")
+            }
           >
             <b>{person.name}</b>
             {ids.has(person.id) && <span className="tag">Não lida</span>}
+            <small className="preview">{last.get(person.id)?.body}</small>
             <small>
               {last.has(person.id)
                 ? stamp(String(last.get(person.id)?.createdAt))
@@ -264,6 +498,9 @@ export function Inbox({
       <section className="card">
         <div className="tools">
           <h3>{c?.name || "Atendimento"}</h3>
+          {c?.kind && (
+            <span className="tag">{contactKinds[String(c.kind)]}</span>
+          )}
           {c && ids.has(c.id) && access.atendimento === "EDITAR" && (
             <button
               className="chip"
@@ -273,7 +510,16 @@ export function Inbox({
             </button>
           )}
         </div>
-        <div className="thread">
+        <div
+          className="thread"
+          ref={thread}
+          role="log"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            follow.current =
+              el.scrollHeight - el.clientHeight - el.scrollTop < 60;
+          }}
+        >
           {!messages.length && <p>Nenhuma conversa registrada.</p>}
           {messages.map((m) => (
             <article key={m.id} data-direction={m.direction}>
@@ -288,7 +534,9 @@ export function Inbox({
               <div>{m.body}</div>
               <small>
                 {m.status === "WHATSAPP"
-                  ? "WhatsApp"
+                  ? m.authorName
+                    ? "WhatsApp · " + m.authorName
+                    : "WhatsApp"
                   : m.authorName
                     ? "Registrado por " + m.authorName
                     : "Autoria não registrada"}
@@ -297,62 +545,115 @@ export function Inbox({
           ))}
         </div>
         {c && access.atendimento === "EDITAR" && (
-          <form
-            className="form"
-            key={
-              c.id +
-              ":" +
-              messages.filter((m) => m.status !== "WHATSAPP").length
-            }
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = e.currentTarget,
-                fields = new FormData(f);
-              select(c.id);
-              void save({
-                contactId: c.id,
-                direction: fields.get("direction"),
-                body: fields.get("body"),
-              });
-            }}
-          >
-            <select name="direction" aria-label="Tipo de registro">
-              <option value="NOTA">Nota interna</option>
-              <option value="ENTRADA">Mensagem recebida</option>
-              <option value="SAIDA">Mensagem enviada</option>
-            </select>
-            <textarea
-              name="body"
-              required
-              maxLength={5000}
-              aria-label="Mensagem"
-              placeholder="Registrar atendimento…"
-              rows={2}
+          <>
+            <Reply
+              key={c.id}
+              token={token}
+              contactId={c.id}
+              refresh={refresh}
+              lastIncomingId={
+                messages.filter((m) => m.direction === "ENTRADA").at(-1)?.id
+              }
             />
-            <button className="btn sm">Registrar</button>
-          </form>
+            <details key={"local-" + c.id}>
+              <summary>Registro interno · não envia pelo WhatsApp</summary>
+              <form
+                className="form"
+                key={
+                  c.id +
+                  ":" +
+                  messages.filter((m) => m.status !== "WHATSAPP").length
+                }
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = e.currentTarget,
+                    fields = new FormData(f);
+                  select(c.id);
+                  void save({
+                    contactId: c.id,
+                    direction: fields.get("direction"),
+                    body: fields.get("body"),
+                  });
+                }}
+              >
+                <select name="direction" aria-label="Tipo de registro">
+                  <option value="NOTA">Nota interna</option>
+                  <option value="ENTRADA">Mensagem recebida</option>
+                  <option value="SAIDA">Mensagem enviada</option>
+                </select>
+                <textarea
+                  name="body"
+                  required
+                  maxLength={5000}
+                  aria-label="Mensagem"
+                  placeholder="Registrar atendimento…"
+                  rows={2}
+                />
+                <button className="btn sm">Registrar</button>
+              </form>
+            </details>
+          </>
         )}
       </section>
       <aside className="card">
         <h3>Ficha do contato</h3>
         {c ? (
           <>
-            <b>{c.name}</b>
-            <p>{c.phone}</p>
-            {c.kind && (
-              <p>
-                {c.kind === "LEAD" ? "Lead" : "Cliente"} ·{" "}
-                {c.source || "Origem não informada"}
-              </p>
+            {access.contatos === "NENHUM" ? (
+              <b>{c.name}</b>
+            ) : (
+              <ContactProfile
+                key={c.id}
+                contact={c}
+                canEdit={access.contatos === "EDITAR"}
+                token={token}
+                refresh={refresh}
+              />
             )}
+            {access.contatos !== "NENHUM" && <KindHistory rows={r} id={c.id} />}
             {access.contatos !== "NENHUM" && (
               <>
-                <h4>Crianças</h4>
-                <p>
-                  {family(r.children, c.id) || "Nenhuma criança cadastrada."}
-                </p>
+                <Children
+                  key={c.id}
+                  contactId={c.id}
+                  childrenRows={r.children}
+                  rooms={r.interestOptions || []}
+                  canEdit={access.contatos === "EDITAR"}
+                  token={token}
+                  refresh={refresh}
+                />
                 <h4>Grupos</h4>
-                <p>{groups?.map((g) => g.name).join(", ") || "Sem grupos"}</p>
+                <GroupLabels groups={groups || []} />
+                {access.contatos === "EDITAR" && (
+                  <div className="group-picker" key={c.id}>
+                    {!!r.groups?.length && (
+                      <details>
+                        <summary>Editar grupos</summary>
+                        {r.groups.map((group) => (
+                          <label className="check" key={group.id}>
+                            <input
+                              type="checkbox"
+                              checked={c.groups.includes(group.id)}
+                              onChange={(event) =>
+                                save(
+                                  {
+                                    action: "membership",
+                                    id: c.id,
+                                    groupId: group.id,
+                                    member: event.target.checked,
+                                  },
+                                  "contacts",
+                                )
+                              }
+                            />
+                            <GroupLabel group={group} />
+                          </label>
+                        ))}
+                      </details>
+                    )}
+                    <a href="#contatos/grupos">Gerenciar grupos →</a>
+                  </div>
+                )}
               </>
             )}
             {r.stages && (
@@ -383,7 +684,7 @@ export function Inbox({
             )}
             {access.contatos === "EDITAR" && (
               <p>
-                <a href={"#contatos/" + c.id}>Editar contato →</a>
+                <a href={"#contatos/" + c.id}>Abrir cadastro completo →</a>
               </p>
             )}
             <h4>Lembretes</h4>
