@@ -366,7 +366,9 @@ export class WhatsAppController {
         !found?.phone && international
           ? await db.$queryRaw<
               { id: string }[]
-            >`SELECT id FROM "Contact" WHERE contact_phone_key(phone) = contact_phone_key(${international})`
+            >`SELECT id FROM "Contact" WHERE contact_phone_key(phone) = contact_phone_key(${international})
+              ORDER BY (phone = ${international}) DESC,
+                (regexp_replace(phone, '[^0-9]', '', 'g') = ${number}) DESC, id LIMIT 1`
           : [];
       const contact =
         found ||

@@ -69,6 +69,7 @@ model Contact {
   id String @id @default(uuid())
   name String
   phone String? @unique
+  legacyPhoneConflict Boolean @default(false) @ignore
   kind ContactKind @default(LEAD)
   kindChanges ContactKindChange[]
   stageId String?

@@ -20,7 +20,36 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
   END FROM international
 $$;
 
-CREATE UNIQUE INDEX "Contact_normalized_phone_key" ON "Contact" (contact_phone_key(phone));
+-- Preserve os vínculos dos cadastros anteriores que compartilham uma chave.
+ALTER TABLE "Contact" ADD COLUMN "legacyPhoneConflict" boolean NOT NULL DEFAULT false;
+WITH ranked AS (
+  SELECT id, row_number() OVER (PARTITION BY contact_phone_key(phone) ORDER BY id) AS position
+  FROM "Contact" WHERE contact_phone_key(phone) IS NOT NULL
+)
+UPDATE "Contact" SET "legacyPhoneConflict" = true
+FROM ranked WHERE "Contact".id = ranked.id AND ranked.position > 1;
+CREATE UNIQUE INDEX "Contact_normalized_phone_key" ON "Contact" (contact_phone_key(phone))
+  WHERE NOT "legacyPhoneConflict";
+CREATE INDEX "Contact_legacy_phone_key" ON "Contact" (contact_phone_key(phone))
+  WHERE "legacyPhoneConflict";
+
+-- Mesmo se o primeiro cadastro sair, o segundo ainda reserva o telefone.
+CREATE FUNCTION guard_contact_phone() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND contact_phone_key(OLD.phone) IS NOT DISTINCT FROM contact_phone_key(NEW.phone) THEN
+    NEW."legacyPhoneConflict" := OLD."legacyPhoneConflict";
+    RETURN NEW;
+  END IF;
+  NEW."legacyPhoneConflict" := false;
+  IF EXISTS (SELECT 1 FROM "Contact" WHERE "legacyPhoneConflict"
+    AND contact_phone_key(phone) = contact_phone_key(NEW.phone)) THEN
+    RAISE unique_violation USING MESSAGE = 'Telefone já cadastrado', CONSTRAINT = 'Contact_normalized_phone_key';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER guard_contact_phone BEFORE INSERT OR UPDATE OF phone, "legacyPhoneConflict" ON "Contact"
+FOR EACH ROW EXECUTE FUNCTION guard_contact_phone();
 
 -- Um número substituído não deve continuar enviando ao identificador anterior.
 CREATE FUNCTION clear_changed_contact_lid() RETURNS trigger
