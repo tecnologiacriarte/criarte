@@ -444,6 +444,22 @@
   gap: 8px;
   font-size: 13px;
 }
+.contact-fields > label:has([name="notes"]) {
+  grid-template-rows: auto 1fr;
+}
+.contact-fields > .group-options {
+  align-content: start;
+  min-width: 0;
+  margin: 0;
+}
+.contact-fields > .group-options legend {
+  font-size: 12px;
+  font-weight: 600;
+}
+.contact-fields:not(:has([name="kind"])) > label:has([name="name"]),
+.contact-fields:not(:has([name="stageId"])) > label:has([name="source"]) {
+  grid-column: 1 / -1;
+}
 .group-options {
   display: flex;
   flex-wrap: wrap;

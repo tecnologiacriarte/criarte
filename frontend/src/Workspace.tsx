@@ -867,7 +867,11 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
               <option key={o}>{o}</option>
             ))}
           </datalist>
-          <div className="grid g2">
+          <div
+            className={
+              resource === "contacts" ? "grid g2 contact-fields" : "grid g2"
+            }
+          >
             {resource === "children" ? (
               <>
                 {editFields

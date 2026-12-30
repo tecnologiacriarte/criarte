@@ -132,14 +132,15 @@ export const sourceOptions = {
   "": "Não informada",
   ...Object.fromEntries(leadSources.map((source) => [source, source])),
 };
-export const contactProfile: Field[] = [
+const contactDetails: Field[] = [
   ["name", "Nome do responsável", "text"],
   ["kind", "Tipo de contato", "select", false, contactKinds],
   ["phone", "Telefone", "tel", true],
   ["email", "E-mail", "email", true],
   ["source", "Origem do lead", "select", true, sourceOptions],
-  ["notes", "Observações", "textarea", true],
 ];
+const contactNotes: Field = ["notes", "Observações", "textarea", true];
+export const contactProfile: Field[] = [...contactDetails, contactNotes];
 const contact: Field = ["contactId", "Responsável", "contacts"];
 const shift: Field = [
   "shift",
@@ -169,8 +170,9 @@ export const forms: Record<
     title: "Contatos",
     create: "Novo contato",
     fields: [
-      ...contactProfile,
+      ...contactDetails,
       ["stageId", "Etapa", "stages", true],
+      contactNotes,
       ["groups", "Grupos", "multi", true],
     ],
   },
