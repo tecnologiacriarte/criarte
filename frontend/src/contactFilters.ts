@@ -79,15 +79,12 @@ export function contactFilter(
   const invalidRange = !!(from && to && from > to);
   const query = normalize(filters.search);
   const phone = /^[+()\d.\s-]+$/.test(query) ? query.replace(/\D/g, "") : "";
-  const interests = new Map<string, string>();
   const interested = new Set<string>();
   const matchingFamily = new Set<string>();
   for (const child of children) {
     const interest = normalize(child.interest);
     const id = String(child.contactId);
-    if (interest && !interests.has(interest))
-      interests.set(interest, String(child.interest).trim());
-    if (interest && interest === filters.interest) interested.add(id);
+    if (child.classroomId === filters.interest) interested.add(id);
     if (
       query &&
       !phone &&
@@ -133,6 +130,5 @@ export function contactFilter(
       const time = latest.get(id);
       return time === undefined ? "—" : lastContactFormat.format(time);
     },
-    interests: [...interests].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")),
   };
 }

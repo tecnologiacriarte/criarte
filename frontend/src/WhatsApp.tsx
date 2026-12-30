@@ -214,8 +214,14 @@ export function useInboxUpdates(
       }
     };
     const timer = setInterval(check, 4000);
+    const classrooms =
+      typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel("criarte-classrooms")
+        : null;
+    classrooms?.addEventListener("message", check);
     document.addEventListener("visibilitychange", check);
     return () => {
+      classrooms?.close();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };

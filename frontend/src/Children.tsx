@@ -10,14 +10,6 @@ export function vacancies(count: number) {
       : count + " vagas livres";
 }
 
-const interests = [
-  "Berçário I",
-  "Berçário II",
-  "Maternal I",
-  "Maternal II",
-  "Jardim I",
-  "Jardim II",
-];
 const shifts = ["Manhã", "Tarde", "Integral"];
 
 function availability(room: Row, shift: string) {
@@ -39,24 +31,13 @@ export function ChildFields({
   const [birth, setBirth] = useState(
     String(child.birthDate || "").slice(0, 10),
   );
-  const previous = String(child.interest || "");
-  const suggested = interests.filter(
-    (label) =>
-      !rooms.some((r) => String(r.name).toLowerCase() === label.toLowerCase()),
-  );
-  const [selection, select] = useState(
-    String(
-      child.classroomId ||
-        (suggested.includes(previous)
-          ? "interest:" + previous
-          : previous
-            ? "other"
-            : ""),
-    ),
-  );
+  const [selection, select] = useState(String(child.classroomId || ""));
   const [shift, setShift] = useState(String(child.shift || ""));
   const room = rooms.find((r) => r.id === selection);
-  const freeText = selection === "other";
+  const previous =
+    !room && selection === (child.classroomId || "")
+      ? String(child.interest || "")
+      : "";
   const today = schoolDay();
   return (
     <>
@@ -104,7 +85,8 @@ export function ChildFields({
       <label>
         Turma de interesse
         <select
-          value={selection}
+          value={room?.id || ""}
+          disabled={!rooms.length}
           onChange={(e) => {
             const next = e.target.value;
             select(next);
@@ -112,19 +94,15 @@ export function ChildFields({
             if (!shift && selected?.shift) setShift(String(selected.shift));
           }}
         >
-          <option value="">Não definida</option>
+          <option value="">
+            {rooms.length ? "Não definida" : "Nenhuma turma cadastrada"}
+          </option>
           {rooms.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name} {r.shift && "· " + r.shift} ·{" "}
               {vacancies(Number(r.available))}
             </option>
           ))}
-          {suggested.map((label) => (
-            <option key={label} value={"interest:" + label}>
-              {label}
-            </option>
-          ))}
-          <option value="other">Outra turma…</option>
         </select>
       </label>
       <input
@@ -132,22 +110,9 @@ export function ChildFields({
         name={prefix + "classroomId"}
         value={room?.id || ""}
       />
-      {freeText ? (
-        <label>
-          Nome da turma
-          <input
-            name={prefix + "interest"}
-            maxLength={160}
-            required
-            defaultValue={previous}
-          />
-        </label>
-      ) : (
-        <input
-          type="hidden"
-          name={prefix + "interest"}
-          value={selection.startsWith("interest:") ? selection.slice(9) : ""}
-        />
+      <input type="hidden" name={prefix + "interest"} value={previous} />
+      {previous && (
+        <small>Interesse anterior sem vínculo com turma: {previous}</small>
       )}
       <label>
         Período de interesse
@@ -162,14 +127,10 @@ export function ChildFields({
           ))}
         </select>
       </label>
-      {room ? (
+      {room && (
         <small>
           {room.ageRange} · {availability(room, shift)}
         </small>
-      ) : (
-        selection && (
-          <small>Turma sem vínculo com o cadastro. Vagas desconhecidas.</small>
-        )
       )}
     </>
   );

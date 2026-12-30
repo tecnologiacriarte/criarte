@@ -8,10 +8,28 @@ import {
 } from "../src/contactFilters.ts";
 
 const children = [
-  { id: "1", contactId: "a", name: "Lia", interest: "Maternal" },
-  { id: "2", contactId: "a", name: "Caio", interest: "Pré II" },
-  { id: "3", contactId: "b", name: "Davi", interest: " pré  II " },
-  { id: "4", contactId: "c", name: "Bia", interest: "" },
+  {
+    id: "1",
+    contactId: "a",
+    name: "Lia",
+    interest: "Maternal",
+    classroomId: "m",
+  },
+  {
+    id: "2",
+    contactId: "a",
+    name: "Caio",
+    interest: "Pré II",
+    classroomId: "p",
+  },
+  {
+    id: "3",
+    contactId: "b",
+    name: "Davi",
+    interest: "Pré II",
+    classroomId: "p",
+  },
+  { id: "4", contactId: "c", name: "Bia", interest: "Pré II", classroomId: "" },
 ];
 const contacts = [
   {
@@ -95,7 +113,7 @@ test("Todos os filtros e a busca devem corresponder ao mesmo responsável", () =
   const all = {
     search: "joa",
     kind: "LEAD",
-    interest: "pre ii",
+    interest: "p",
     group: "g2",
     stage: "s1",
   };
@@ -108,13 +126,9 @@ test("Todos os filtros e a busca devem corresponder ao mesmo responsável", () =
   assert.deepEqual(results({}), ["a", "b", "c"]);
 });
 
-test("Turmas equivalentes aparecem uma vez e qualquer filho pode atender ao filtro", () => {
-  const { interests } = contactFilter(children, emptyContactFilters);
-  assert.deepEqual(interests, [
-    ["maternal", "Maternal"],
-    ["pre ii", "Pré II"],
-  ]);
-  assert.deepEqual(results({ interest: "pre ii" }), ["a", "b"]);
+test("Filtro usa o vínculo de qualquer filho e ignora texto antigo sem turma", () => {
+  assert.deepEqual(results({ interest: "p" }), ["a", "b"]);
+  assert.deepEqual(results({ interest: "m" }), ["a"]);
 });
 
 test("Origem inclui valores antigos e combina com todos os filtros", () => {
@@ -133,7 +147,7 @@ test("Origem inclui valores antigos e combina com todos os filtros", () => {
     kind: "LEAD",
     stage: "s1",
     group: "g2",
-    interest: "pre ii",
+    interest: "p",
     period: "week",
   };
   assert.deepEqual(results(filters), ["a"]);

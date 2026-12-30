@@ -437,12 +437,6 @@ function ContactProfile({
           if (value !== (editing[key] || "")) changes[key] = value;
         }
         const edits = childChanges(data);
-        if (edits.length && !rows.interestOptions) {
-          setError(
-            "A API precisa ser atualizada para salvar as crianças desta ficha.",
-          );
-          return;
-        }
         if (!Object.keys(changes).length && !edits.length) {
           setEditing(undefined);
           setError("");

@@ -29,7 +29,8 @@ Se não houver WAHA conectado, crie um contato em **Contatos e grupos → Contat
 
 ## 4. Conferir crianças e vagas
 
-- [ ] **MVP-08** Na ficha, clique em **Adicionar criança**. Cadastre Lia com data de nascimento e “TESTE Maternal”. Antes de salvar, clique em **Adicionar criança** novamente e informe Caio, 7 meses, Berçário I e período Integral. Clique em **Salvar ficha** e recarregue a página.
+- [ ] **MVP-08** Na ficha, clique em **Adicionar criança**. Confira que só aparecem as turmas de **Cadastros → Turmas**. Cadastre Lia com data de nascimento e “TESTE Maternal”. Antes de salvar, clique em **Adicionar criança** novamente e informe Caio, 7 meses e período Integral, sem selecionar turma. Clique em **Salvar ficha** e recarregue a página.
+- [ ] Em uma base de teste sem turmas, confira se aparece “Nenhuma turma cadastrada” e salve uma edição da criança. Clique em **Editar crianças**, altere o nome e mantenha a ficha aberta. Cadastre uma turma em outra aba e volte à ficha. Confira se a turma aparece com as vagas e se o nome digitado foi mantido. Selecione a turma, salve e reabra a ficha para conferir o vínculo.
 - [ ] Confira os dados de Caio e a idade calculada de Lia, Tarde e 1 vaga livre. Altere apenas a idade de Caio para 8 meses e salve. Confira que Lia permaneceu intacta. Remova apenas Caio pelo botão × e salve a ficha. Nenhuma dessas ações deve alterar a lista de alunos ou a ocupação da turma.
 - [ ] **MVP-18** Em **Cadastros → Alunos**, cadastre um aluno fictício como Matriculado em “TESTE Maternal”. Confira **Sem vagas** em Turmas e na ficha de Lia. A outra sessão consulta atualizações a cada 4 segundos.
 - [ ] Tente matricular um segundo aluno na mesma turma. O sistema deve bloquear a matrícula e manter apenas 1 aluno matriculado. Anote a mensagem exibida.

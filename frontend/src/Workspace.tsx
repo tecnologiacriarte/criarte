@@ -200,6 +200,11 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     setNotice("");
     try {
       const result = await request(token, table, body);
+      if (table === "classrooms" && typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("criarte-classrooms");
+        channel.postMessage("refresh");
+        channel.close();
+      }
       setEditing(null);
       setNotice(result.notice || "Alteração salva.");
       await refresh();
@@ -258,16 +263,6 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     if (resource === "contacts" && !editing?.id) body.kind = "LEAD";
     if (resource === "contacts") body.children = childChanges(fields);
     if (resource === "children") body.ageUnit = fields.get("ageUnit") || "anos";
-    if (
-      !rows.interestOptions &&
-      (resource === "children" ||
-        (Array.isArray(body.children) && body.children.length))
-    ) {
-      setError(
-        "A API precisa ser atualizada para salvar as crianças desta ficha.",
-      );
-      return;
-    }
     if (resource === "users") {
       if (profile === "GESTOR") {
         if (
@@ -719,9 +714,9 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
               }
             >
               <option value="">Todas as turmas</option>
-              {contacts.interests.map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
+              {rows.interestOptions?.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.name} {room.shift && "· " + room.shift}
                 </option>
               ))}
             </select>
