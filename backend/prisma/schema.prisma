@@ -95,6 +95,7 @@ model Child {
   name String
   birthDate DateTime?
   age Int?
+  ageUnit String @default("anos")
   shift String?
   interest String?
   classroomId String?

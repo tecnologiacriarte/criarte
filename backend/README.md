@@ -90,9 +90,9 @@ Excluir um grupo mantém os contatos e seus vínculos com outros grupos. Se houv
 
 Em **Cadastros → Turmas**, defina nome, faixa etária, período, capacidade e professoras. Em **Cadastros → Alunos**, somente a situação **Matriculado** ocupa vaga. A API verifica novamente a disponibilidade ao salvar a matrícula. Transferências, saídas e exclusões atualizam a ocupação.
 
-Em **Conversas → Ficha do contato** ou ao editar o responsável em **Contatos**, adicione ou edite cada criança. A data de nascimento permite calcular a idade na data local da escola. Sem essa data, informe a idade em anos completos. Uma idade manual permanece igual até ser atualizada.
+Em **Conversas → Ficha do contato** ou em **Contatos**, use **Adicionar criança** para cada irmão. Salve a ficha para confirmar todas as alterações juntas. A data de nascimento permite calcular a idade na data local da escola. Sem essa data, informe a idade em meses ou anos completos. A migração `20261230010000_child_age_unit` mantém as idades manuais anteriores em anos. Uma idade manual permanece igual até ser atualizada.
 
-A turma de interesse fornece o período e as vagas disponíveis. Registrar interesse não reserva vaga. Quem tem acesso a Contatos pode consultar essas informações sem receber a lista de alunos ou professoras. Outras sessões abertas em Conversas, Contatos ou Cadastros consultam atualizações a cada quatro segundos.
+Cada criança tem turma e período de interesse próprios. A ficha sugere o período da turma quando disponível. Se a família preferir outro horário, a disponibilidade exibida se refere ao período oferecido. As opções do protótipo e **Outra turma** permitem registrar interesse mesmo antes do cadastro administrativo da turma. Apenas turmas vinculadas exibem vagas. Registrar ou remover crianças na ficha não altera matrículas nem reservas. Quem tem acesso a Contatos pode consultar essas informações sem receber a lista de alunos ou professoras. Outras sessões abertas em Conversas, Contatos ou Cadastros consultam atualizações a cada quatro segundos.
 
 A migração `20261229010000_child_classroom` associa os interesses antigos quando o nome corresponde a uma única turma, ignorando caixa e espaços nas pontas. Nos demais casos, a ficha conserva o texto e indica a falta de vínculo. Para exibir as vagas, edite a criança e escolha uma turma cadastrada.
 

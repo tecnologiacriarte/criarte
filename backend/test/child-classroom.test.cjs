@@ -56,7 +56,7 @@ test(
       status: 400,
     });
     await assert.rejects(saveChild({ age: "-1" }), { status: 400 });
-    await assert.rejects(saveChild({ shift: "Tarde", classroomId }), {
+    await assert.rejects(saveChild({ shift: "Inválido", classroomId }), {
       status: 400,
     });
     await saveChild({ birthDate: "2023-05-10", age: "50", classroomId });
@@ -68,7 +68,12 @@ test(
     assert.equal(first.age, null);
     assert.equal(first.shift, "Manhã");
     assert.equal(second.age, 2);
-    await saveChild({ id: second.id, age: "3", classroomId });
+    await saveChild({
+      id: second.id,
+      age: "3",
+      classroomId,
+      shift: "Integral",
+    });
     assert.equal(await vacancies(), 1);
     const student = { name, guardian: name, shift: "Manhã", classroomId };
     const attempts = await Promise.allSettled([
@@ -99,7 +104,7 @@ test(
     const changed = await db.child.findUniqueOrThrow({
       where: { id: second.id },
     });
-    assert.equal(changed.shift, "Tarde");
+    assert.equal(changed.shift, "Integral");
     assert.equal(changed.interest, name + " II");
     await saveChild({ action: "delete", id: second.id });
     assert.equal(await db.child.count({ where: { contactId } }), 1);
@@ -109,5 +114,69 @@ test(
     });
     assert.equal(unlinked.classroomId, null);
     assert.equal(unlinked.interest, name + " II");
+  },
+);
+
+test(
+  "Ficha grava irmãos sem matrícula, preserva o vínculo e desfaz o lote em caso de erro",
+  { skip: !url },
+  async (t) => {
+    const db = new PrismaClient({ datasourceUrl: url });
+    const api = new WorkspaceController(db, { isMaster: () => false });
+    const user = { user: { access: presets.COMERCIAL } };
+    const name = randomUUID();
+    t.after(async () => {
+      await db.contact.deleteMany({ where: { name: { startsWith: name } } });
+      await db.$disconnect();
+    });
+    const baby = {
+      name: "Lia",
+      age: "7",
+      ageUnit: "meses",
+      interest: "Berçário I",
+      shift: "Manhã",
+    };
+    const sibling = {
+      name: "Teo",
+      age: "3",
+      ageUnit: "anos",
+      interest: "Maternal II",
+      shift: "Tarde",
+    };
+    await api.save(user, "contacts", {
+      name,
+      groups: [],
+      children: [baby, sibling],
+    });
+    const { id } = await db.contact.findFirstOrThrow({ where: { name } });
+    const list = () =>
+      db.child.findMany({ where: { contactId: id }, orderBy: { name: "asc" } });
+    const [a, b] = await list();
+    assert.deepEqual(
+      [a.age, a.ageUnit, a.interest, a.shift],
+      [7, "meses", "Berçário I", "Manhã"],
+    );
+    assert.deepEqual(
+      [b.age, b.ageUnit, b.interest, b.shift],
+      [3, "anos", "Maternal II", "Tarde"],
+    );
+    const save = (children, contactId = id) =>
+      api.save(user, "contacts", {
+        id: contactId,
+        action: "profile",
+        children,
+      });
+    const remove = { id: b.id, action: "delete" };
+    const other = await db.contact.create({ data: { name: name + "2" } });
+    await assert.rejects(save([remove], other.id), { status: 409 });
+    await assert.rejects(save([remove, { ...baby, ageUnit: "dias" }]), {
+      status: 400,
+    });
+    assert.equal((await list()).length, 2);
+    await save([remove, { ...baby, id: a.id, age: "8", shift: "Integral" }]);
+    const rows = await list();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].age, 8);
+    assert.equal(rows[0].shift, "Integral");
   },
 );

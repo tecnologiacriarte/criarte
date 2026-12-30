@@ -5,8 +5,17 @@ export function schoolDay(now = new Date()) {
   return calendar.format(now);
 }
 
-export function ageLabel(birth: string, age: string, today = schoolDay()) {
-  if (!birth) return age === "" ? "" : age + (age === "1" ? " ano" : " anos");
+export function ageLabel(
+  birth: string,
+  age: string,
+  today = schoolDay(),
+  unit = "anos",
+) {
+  if (!birth) {
+    if (age === "") return "";
+    if (unit === "meses") return age + (age === "1" ? " mês" : " meses");
+    return age + (age === "1" ? " ano" : " anos");
+  }
   const date = birth.slice(0, 10);
   if (date > today) return "";
   const [year, month, day] = date.split("-").map(Number);

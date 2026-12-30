@@ -71,6 +71,62 @@ function fields(b: Input) {
   return { text, id, ids, choice, date, integer };
 }
 
+async function childData(db: Prisma.TransactionClient, b: Input) {
+  const { date, text, choice, id } = fields(b);
+  const birthDate = b.birthDate ? date("birthDate") : null;
+  if (
+    birthDate &&
+    (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.birthDate)) ||
+      String(b.birthDate) >
+        new Intl.DateTimeFormat("sv-SE", {
+          timeZone: "America/Sao_Paulo",
+        }).format(new Date()))
+  )
+    return invalid("data de nascimento");
+  const age = birthDate || b.age == null || b.age === "" ? null : Number(b.age);
+  if (age !== null && (!/^\d{1,3}$/.test(String(b.age)) || age > 120))
+    return invalid("idade");
+  const ageUnit =
+    age === null || !b.ageUnit ? "anos" : choice("ageUnit", ["anos", "meses"]);
+  const classroom = b.classroomId
+    ? await db.classroom.findUniqueOrThrow({ where: { id: id("classroomId") } })
+    : null;
+  return {
+    name: text("name"),
+    birthDate,
+    age,
+    ageUnit,
+    classroomId: classroom?.id ?? null,
+    interest: classroom?.name ?? (b.interest ? text("interest") : null),
+    shift: b.shift
+      ? choice("shift", ["Manhã", "Tarde", "Integral"])
+      : (classroom?.shift ?? null),
+  };
+}
+
+// A ficha envia somente inclusões, alterações e remoções explícitas.
+async function saveChildren(
+  db: Prisma.TransactionClient,
+  contactId: string,
+  changes: unknown,
+) {
+  if (changes === undefined) return;
+  if (!Array.isArray(changes)) return invalid("crianças");
+  for (const child of changes) {
+    if (!child || typeof child !== "object" || Array.isArray(child))
+      return invalid("criança");
+    const id = child.id ? fields(child).id("id") : undefined;
+    if (child.action === "delete") {
+      if (!id) return invalid("criança");
+      await db.child.delete({ where: { id, contactId } });
+    } else {
+      const data = await childData(db, child);
+      if (id) await db.child.update({ where: { id, contactId }, data });
+      else await db.child.create({ data: { ...data, contactId } });
+    }
+  }
+}
+
 @Controller("workspace")
 @UseGuards(AuthGuard)
 export class WorkspaceController {
@@ -249,7 +305,8 @@ export class WorkspaceController {
           !["students", "classrooms", "children"].includes(resource) ||
           !(error instanceof Prisma.PrismaClientKnownRequestError) ||
           error.code !== "P2034"
-        ) throw error;
+        )
+          throw error;
       }
     }
   }
@@ -284,9 +341,7 @@ export class WorkspaceController {
         resource,
         async (db) => {
           const checkReminders = async (targetType: string) => {
-            if (
-              await db.reminder.count({ where: { targetType, targetId: key } })
-            )
+            if (await db.reminder.count({ where: { targetType, targetId: key } }))
               throw new ConflictException(
                 "Remova os lembretes vinculados primeiro.",
               );
@@ -357,9 +412,7 @@ export class WorkspaceController {
                 await db.contact.update({
                   where,
                   data: {
-                    groups: b.member
-                      ? { connect: group }
-                      : { disconnect: group },
+                    groups: b.member ? { connect: group } : { disconnect: group },
                   },
                 });
                 return onMembership(db, key, previous);
@@ -396,6 +449,7 @@ export class WorkspaceController {
               };
               if (b.action === "profile") {
                 if (!key) return invalid("id");
+                await saveChildren(db, key, b.children);
                 return db.contact.update({
                   where,
                   data: {
@@ -420,49 +474,13 @@ export class WorkspaceController {
                 : await db.contact.create({
                     data: { ...data, groups: { connect: groups } },
                   });
+              await saveChildren(db, contact.id, b.children);
               return recordStage(contact);
             }
             case "children": {
               if (remove) return db.child.delete({ where });
-              const birthDate = b.birthDate ? date("birthDate") : null;
-              if (
-                birthDate &&
-                (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.birthDate)) ||
-                  String(b.birthDate) >
-                    new Intl.DateTimeFormat("sv-SE", {
-                      timeZone: "America/Sao_Paulo",
-                    }).format(new Date()))
-              )
-                return invalid("data de nascimento");
-              const age =
-                birthDate || b.age == null || b.age === ""
-                  ? null
-                  : Number(b.age);
-              if (
-                age !== null &&
-                (!/^\d{1,3}$/.test(String(b.age)) || age > 120)
-              )
-                return invalid("idade");
-              const classroom = b.classroomId
-                ? await db.classroom.findUniqueOrThrow({
-                    where: { id: id("classroomId") },
-                  })
-                : null;
-              const shift = b.shift
-                ? choice("shift", ["Manhã", "Tarde", "Integral"])
-                : null;
-              if (classroom?.shift && shift && shift !== classroom.shift)
-                throw new BadRequestException(
-                  "O período não corresponde à turma escolhida.",
-                );
               const data = {
-                name: text("name"),
-                birthDate,
-                age,
-                classroomId: classroom?.id ?? null,
-                interest:
-                  classroom?.name ?? (b.interest ? text("interest") : null),
-                shift: classroom?.shift || shift,
+                ...(await childData(db, b)),
                 contactId: id("contactId"),
               };
               return key
@@ -474,8 +492,7 @@ export class WorkspaceController {
                 await checkReminders("groups");
                 return db.contactGroup.delete({ where });
               }
-              const color =
-                b.color === undefined ? undefined : text("color", 7);
+              const color = b.color === undefined ? undefined : text("color", 7);
               if (color !== undefined && !/^#[0-9a-f]{6}$/i.test(color))
                 return invalid("cor");
               const data = { name: text("name"), color: color?.toLowerCase() };
@@ -647,7 +664,7 @@ export class WorkspaceController {
               if (key)
                 await db.child.updateMany({
                   where: { classroomId: key },
-                  data: { interest: data.name, shift: data.shift },
+                  data: { interest: data.name },
                 });
               return key
                 ? db.classroom.update({
@@ -665,11 +682,7 @@ export class WorkspaceController {
                   ? key
                     ? (await db.student.findUniqueOrThrow({ where })).status
                     : "MATRICULADO"
-                  : choice("status", [
-                      "MATRICULADO",
-                      "FORMADO",
-                      "SAIU",
-                    ] as const);
+                  : choice("status", ["MATRICULADO", "FORMADO", "SAIU"] as const);
               const data = {
                 status,
                 name: text("name"),
@@ -698,8 +711,7 @@ export class WorkspaceController {
             case "products": {
               if (remove) return db.product.delete({ where });
               const price = text("price");
-              if (!/^\d{1,10}(\.\d{1,2})?$/.test(price))
-                return invalid("preço");
+              if (!/^\d{1,10}(\.\d{1,2})?$/.test(price)) return invalid("preço");
               const data = {
                 name: text("name"),
                 category: text("category"),

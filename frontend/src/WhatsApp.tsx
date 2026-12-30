@@ -1,5 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { api } from "./data";
+import { formatPhone } from "./phone";
+import { PhoneInput } from "./PhoneInput";
 
 const labels = {
   NEW: "Cadastre o número da escola",
@@ -87,7 +89,9 @@ export function WhatsApp({ token, inbox }: { token: string; inbox: boolean }) {
   return (
     <section className="card wa">
       <div className="tools" role={warning ? "alert" : "status"}>
-        <strong>WhatsApp da escola {phone && " · +" + phone}</strong>
+        <strong>
+          WhatsApp da escola {phone && " · " + formatPhone("+" + phone)}
+        </strong>
         <span
           className={
             warning ? "wa-warning" : state === "CONNECTED" ? "wa-ok" : ""
@@ -146,14 +150,7 @@ export function WhatsApp({ token, inbox }: { token: string; inbox: boolean }) {
         >
           <label>
             Número com DDD{" "}
-            <input
-              name="phone"
-              type="tel"
-              required
-              maxLength={24}
-              placeholder="+55 (DDD) número"
-              defaultValue={phone ? "+" + phone : ""}
-            />
+            <PhoneInput required value={phone ? "+" + phone : ""} />
           </label>
           <button disabled={busy} className="btn sm">
             {busy ? "Conectando…" : "Conectar WhatsApp"}

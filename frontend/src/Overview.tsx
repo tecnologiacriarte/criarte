@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { contactName } from "./phone";
 import type { Data, Row } from "./data";
 
 const colors = [
@@ -325,7 +326,7 @@ function CRM({ rows: r }: { rows: Data["rows"] }) {
             .filter((c) => unreadIds.has(c.id))
             .map((c) => (
               <a className="record" key={c.id} href={"#conversas/" + c.id}>
-                <b>{c.name}</b>
+                <b>{contactName(String(c.name))}</b>
                 <span>
                   {r.children
                     ?.filter((k) => k.contactId === c.id)

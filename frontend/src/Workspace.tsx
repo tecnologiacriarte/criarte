@@ -10,10 +10,16 @@ import {
   printContract,
   family,
 } from "./SchoolViews";
-import { statuses } from "./data";
-import { contactFilter, emptyContactFilters } from "./contactFilters";
-import { ChildFields, Children, vacancies } from "./Children";
+import { statuses, sourceOptions } from "./data";
+import {
+  contactFilter,
+  emptyContactFilters,
+  leadSourceOptions,
+} from "./contactFilters";
+import { ChildFields, ChildEditor, childChanges, vacancies } from "./Children";
 import { ageLabel } from "./childAge";
+import { PhoneInput } from "./PhoneInput";
+import { contactLabel, contactName, formatPhone, phoneForSave } from "./phone";
 import { AccessMatrix } from "./AccessMatrix";
 import { pageAreas, type Matrix } from "./data";
 import { useEffect, useState, type FormEvent } from "react";
@@ -128,14 +134,30 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
   );
   const lookup = (table: string, id: string) =>
     rows[table]?.find((r) => r.id === id);
-  const label = (table: string, id: string) =>
-    String(lookup(table, id)?.name || "—");
+  const label = (table: string, id: string) => {
+    const record = lookup(table, id);
+    if (resource === "reminders" && table === "contacts" && record)
+      return contactLabel(record);
+    const name = String(record?.name || "—");
+    return table === "contacts" ? contactName(name) : name;
+  };
   const display = (r: Row, [k, , type, , options]: Field) => {
     if (resource === "children" && k === "age")
-      return ageLabel(String(r.birthDate || ""), String(r.age ?? "")) || "—";
+      return (
+        ageLabel(
+          String(r.birthDate || ""),
+          String(r.age ?? ""),
+          undefined,
+          String(r.ageUnit),
+        ) || "—"
+      );
     if (resource === "children" && k === "classroomId") {
       const room = lookup("interestOptions", String(r.classroomId));
-      return room ? vacancies(Number(room.available)) : "—";
+      return room
+        ? [vacancies(Number(room.available)), room.shift]
+            .filter(Boolean)
+            .join(" · ")
+        : "—";
     }
     if (resource === "users" && k === "role" && r.role === "GESTOR")
       return r.owner === "true" ? "Master principal" : "Master";
@@ -143,6 +165,8 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     if (k === "rule" && !v)
       return r.parentId ? "Automático" : "Data específica";
     if (!v) return "—";
+    if (resource === "contacts" && (k === "phone" || k === "name"))
+      return formatPhone(v);
     if (type === "multi")
       return (r[k] as string[]).map((id) => label(k, id)).join(", ");
     if (type === "target") return label(String(r.targetType), v);
@@ -204,14 +228,45 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
     for (const [k, , type] of editFields) {
       if (type === "readonly") continue;
       const raw = String(fields.get(k) || "");
-      if (resource === "contacts" && k === "kind" && raw === editing?.kind)
+      if (
+        resource === "contacts" &&
+        k === "name" &&
+        editing?.id &&
+        raw === contactName(String(editing.name))
+      ) {
+        body.name = editing.name;
         continue;
+      }
+      if (
+        resource === "contacts" &&
+        k === "kind" &&
+        raw === editing?.kind &&
+        rows.kindChanges
+      )
+        continue;
+      if (resource === "contacts" && k === "phone") {
+        body.phone = phoneForSave(raw, String(editing?.phone || ""));
+        continue;
+      }
       body[k] =
         type === "multi"
           ? fields.getAll(k)
           : type === "datetime-local" && raw
             ? new Date(raw).toISOString()
             : raw;
+    }
+    if (resource === "contacts" && !editing?.id) body.kind = "LEAD";
+    if (resource === "contacts") body.children = childChanges(fields);
+    if (resource === "children") body.ageUnit = fields.get("ageUnit") || "anos";
+    if (
+      !rows.interestOptions &&
+      (resource === "children" ||
+        (Array.isArray(body.children) && body.children.length))
+    ) {
+      setError(
+        "A API precisa ser atualizada para salvar as crianças desta ficha.",
+      );
+      return;
     }
     if (resource === "users") {
       if (profile === "GESTOR") {
@@ -235,10 +290,18 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             (k === "position" ? records.length + 1 : k === "quantity" ? 1 : "");
     const props = {
       name: k,
-      defaultValue: initial,
+      defaultValue:
+        resource === "contacts" && k === "name" ? contactName(raw) : initial,
       required: k === "buyer" ? !student : !optional,
     };
     const table = type === "target" ? target : type;
+    if (k === "phone")
+      return (
+        <label key={k}>
+          {title}
+          <PhoneInput value={raw} required={!optional} />
+        </label>
+      );
     if (type === "target" && !rows[table])
       return <p key={k}>Escolha um destino disponível.</p>;
     if (type === "readonly")
@@ -261,8 +324,14 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
       );
     if (type === "multi")
       return (
-        <fieldset key={k}>
+        <fieldset
+          key={k}
+          className={k === "groups" ? "group-options" : undefined}
+        >
           <legend>{title}</legend>
+          {k === "groups" && !!rows[k].length && (
+            <small>Salve o contato para confirmar a seleção.</small>
+          )}
           {rows[k].map((r) => (
             <label className="check" key={r.id}>
               <input
@@ -323,12 +392,8 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 </option>
                 {rows[table].map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.name}
-                    {table === "products"
-                      ? " · " + money(Number(r.price))
-                      : table === "contacts" && r.phone
-                        ? " · " + r.phone
-                        : ""}
+                    {table === "contacts" ? contactLabel(r) : r.name}
+                    {table === "products" ? " · " + money(Number(r.price)) : ""}
                   </option>
                 ))}
               </>
@@ -372,12 +437,10 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
         : resource === "sales"
           ? ["Preço unitário", "Total"]
           : [];
-  const last = new Map<string, string>();
-  for (const m of rows.messages || [])
-    if (m.direction !== "NOTA")
-      last.set(String(m.contactId), String(m.createdAt));
   const contacts =
-    resource === "contacts" ? contactFilter(rows.children, filters) : null;
+    resource === "contacts"
+      ? contactFilter(rows.children, filters, rows.messages)
+      : null;
   const matches = records.filter((r) => {
     if (contacts)
       return contacts.matches(r, () =>
@@ -533,12 +596,16 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           <select
             aria-label="Contato"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setSearch("");
+              if (!e.target.value && focusId) location.hash = "conversas";
+            }}
           >
             <option value="">Todos os contatos</option>
             {rows.contacts.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {contactName(String(c.name))}
               </option>
             ))}
           </select>
@@ -582,6 +649,25 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 setFilters({ ...filters, search: e.target.value })
               }
             />
+          </label>
+          <label>
+            Origem do lead
+            <select
+              value={filters.source}
+              onChange={(e) =>
+                setFilters({ ...filters, source: e.target.value })
+              }
+            >
+              <option value="">Todas as origens</option>
+              <option value="—">Não informada</option>
+              {leadSourceOptions(records, Object.keys(sourceOptions)).map(
+                ([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ),
+              )}
+            </select>
           </label>
           <label>
             Grupo
@@ -645,6 +731,55 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
               </select>
             </label>
           )}
+          {rows.messages && (
+            <label>
+              Último contato
+              <select
+                value={filters.period}
+                onChange={(e) =>
+                  setFilters({
+                    ...filters,
+                    period: e.target.value,
+                    from: "",
+                    to: "",
+                  })
+                }
+              >
+                <option value="">Qualquer período</option>
+                <option value="today">Hoje</option>
+                <option value="week">Esta semana</option>
+                <option value="month">Este mês</option>
+                <option value="custom">Período personalizado</option>
+                <option value="never">Sem contato</option>
+              </select>
+            </label>
+          )}
+          {rows.messages && filters.period === "custom" && (
+            <>
+              <label>
+                Data inicial
+                <input
+                  type="date"
+                  value={filters.from}
+                  max={filters.to || undefined}
+                  onChange={(e) =>
+                    setFilters({ ...filters, from: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Data final
+                <input
+                  type="date"
+                  value={filters.to}
+                  min={filters.from || undefined}
+                  onChange={(e) =>
+                    setFilters({ ...filters, to: e.target.value })
+                  }
+                />
+              </label>
+            </>
+          )}
           <button
             className="chip"
             type="button"
@@ -653,6 +788,11 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           >
             Limpar filtros
           </button>
+          {contacts.invalidRange && (
+            <p role="alert">
+              A data inicial deve ser anterior ou igual à data final.
+            </p>
+          )}
         </div>
       )}
       {resource === "events" && (
@@ -742,6 +882,14 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
               editFields.map(input)
             )}
           </div>
+          {resource === "contacts" && (
+            <ChildEditor
+              list={rows.children.filter(
+                (child) => child.contactId === editing.id,
+              )}
+              rooms={rows.interestOptions || []}
+            />
+          )}
           {resource === "contacts" && editing.id && (
             <KindHistory rows={rows} id={editing.id} />
           )}
@@ -845,19 +993,6 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           </div>
         </form>
       )}
-      {resource === "contacts" && editing?.id && (
-        <div className="card">
-          <Children
-            key={editing.id}
-            contactId={editing.id}
-            childrenRows={rows.children}
-            rooms={rows.interestOptions || []}
-            canEdit={writable}
-            token={token}
-            refresh={refresh}
-          />
-        </div>
-      )}
       {error && <p role="alert">{error}</p>}
       {resource === "messages" ? (
         <Inbox
@@ -882,7 +1017,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                 {stage.id && actions(stage)}
                 {list.map((c) => (
                   <div className="lead" key={c.id}>
-                    <b>{c.name}</b>
+                    <b>{contactName(String(c.name))}</b>
                     <p>{family(rows.children, c.id)}</p>
                     <small>{c.source}</small>
                     {rows.messages && (
@@ -970,7 +1105,9 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                   {visibleFields.map((f) => (
                     <td key={f[0]}>
                       {contacts && rows.messages && f[0] === "name" ? (
-                        <a href={"#conversas/" + r.id}>{r.name}</a>
+                        <a href={"#conversas/" + r.id}>
+                          {contactName(String(r.name))}
+                        </a>
                       ) : resource === "contacts" && f[0] === "groups" ? (
                         <GroupLabels
                           groups={rows.groups.filter((g) =>
@@ -1037,9 +1174,7 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
                   {resource === "contacts" && (
                     <>
                       <td>{family(rows.children, r.id) || "—"}</td>
-                      {rows.messages && (
-                        <td>{last.has(r.id) ? when(last.get(r.id)!) : "—"}</td>
-                      )}
+                      {rows.messages && <td>{contacts?.lastContact(r.id)}</td>}
                     </>
                   )}
                   {resource === "sales" && (

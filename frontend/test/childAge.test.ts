@@ -11,5 +11,7 @@ test("Idade considera aniversário, meses completos, data local e idade manual",
   assert.equal(ageLabel("2026-12-29", "", today), "Menos de 1 mês");
   assert.equal(ageLabel("", "1", today), "1 ano");
   assert.equal(ageLabel("", "0", today), "0 anos");
+  assert.equal(ageLabel("", "7", today, "meses"), "7 meses");
+  assert.equal(ageLabel("", "1", today, "meses"), "1 mês");
   assert.equal(ageLabel("", "", today), "");
 });

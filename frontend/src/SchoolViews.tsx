@@ -1,6 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Reply } from "./WhatsApp";
-import { Children } from "./Children";
+import { PhoneInput } from "./PhoneInput";
+import {
+  contactLabel,
+  contactName,
+  formatPhone,
+  phoneForSave,
+  phoneMatches,
+} from "./phone";
+import { Children, ChildEditor, childChanges } from "./Children";
 import { ageLabel } from "./childAge";
 import {
   calendars,
@@ -23,7 +31,12 @@ export function family(children: Row[], id: string) {
     .map((c) =>
       [
         c.name,
-        ageLabel(String(c.birthDate || ""), String(c.age ?? "")),
+        ageLabel(
+          String(c.birthDate || ""),
+          String(c.age ?? ""),
+          undefined,
+          String(c.ageUnit),
+        ),
         c.interest,
         c.shift,
       ]
@@ -198,7 +211,11 @@ export function Calendar({
                       })}
                     </small>
                     <b>{r.title}</b>
-                    {contacts.find((c) => c.id === r.contactId)?.name}
+                    {contactName(
+                      String(
+                        contacts.find((c) => c.id === r.contactId)?.name || "",
+                      ),
+                    )}
                   </article>
                 ))}
               </div>
@@ -250,50 +267,157 @@ export function ContactOptions({
   );
 }
 
-function ContactProfile({
+function legacyFields(contact: Row) {
+  if (Object.hasOwn(contact, "email") || Object.hasOwn(contact, "notes"))
+    return;
+  const { name, kind, phone, groups } = contact;
+  return { name, kind, phone, groups };
+}
+
+function ContactGroups({
   contact,
+  groups,
   canEdit,
   token,
   refresh,
 }: {
   contact: Row;
+  groups: Row[];
+  canEdit: boolean;
+  token: string;
+  refresh: () => Promise<void>;
+}) {
+  const [change, setChange] = useState<{
+    id: string;
+    member: boolean;
+    status: "pending" | "saved" | "error";
+    error?: string;
+  }>();
+  const selected = Array.isArray(contact.groups) ? contact.groups : [];
+  const pending = change?.status === "pending";
+  const checked = (group: Row) =>
+    pending && change.id === group.id
+      ? change.member
+      : selected.includes(group.id);
+  const assigned = groups.filter(checked);
+  const target = groups.find((group) => group.id === change?.id);
+  async function toggle(id: string, member: boolean) {
+    if (pending) return;
+    setChange({ id, member, status: "pending" });
+    const legacy = legacyFields(contact);
+    try {
+      await request(token, "contacts", {
+        action: "membership",
+        id: contact.id,
+        groupId: id,
+        member,
+        ...(legacy
+          ? {
+              ...legacy,
+              groups: member
+                ? [...selected, id]
+                : selected.filter((key) => key !== id),
+            }
+          : {}),
+      });
+    } catch (err) {
+      setChange({
+        id,
+        member,
+        status: "error",
+        error:
+          err instanceof Error && !(err instanceof TypeError)
+            ? err.message
+            : "Confira a conexão e tente novamente.",
+      });
+      return;
+    }
+    await refresh().catch(() => undefined);
+    setChange({ id, member, status: "saved" });
+  }
+  return (
+    <section className="group-picker" aria-label="Grupos do contato">
+      <div className="profile-heading">
+        <h4>Grupos ({assigned.length})</h4>
+        {canEdit && <a href="#contatos/grupos">Gerenciar →</a>}
+      </div>
+      {canEdit && groups.length ? (
+        <div className="group-options" aria-busy={pending}>
+          {groups.map((group) => (
+            <label className="check" key={group.id}>
+              <input
+                type="checkbox"
+                disabled={pending}
+                checked={checked(group)}
+                onChange={(event) => toggle(group.id, event.target.checked)}
+              />
+              <GroupLabel group={group} />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <GroupLabels groups={assigned} />
+      )}
+      {change &&
+        target &&
+        (change.status === "error" ? (
+          <span role="alert">
+            Falha ao salvar “{target.name}”. {change.error}
+          </span>
+        ) : (
+          <span role="status">
+            {pending ? (
+              "Salvando…"
+            ) : checked(target) !== change.member ? (
+              "Alteração não confirmada. Atualize a ficha."
+            ) : change.member ? (
+              <>✓ Adicionado ao grupo “{target.name}”.</>
+            ) : (
+              <>✓ Removido do grupo “{target.name}”.</>
+            )}
+          </span>
+        ))}
+    </section>
+  );
+}
+
+function ContactProfile({
+  contact,
+  rows,
+  canEdit,
+  token,
+  refresh,
+}: {
+  contact: Row;
+  rows: Data["rows"];
   canEdit: boolean;
   token: string;
   refresh: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<Row>();
+  const [childMode, setChildMode] = useState<"add" | "edit">();
+  const children = rows.children.filter(
+    (child) => child.contactId === contact.id,
+  );
+  function openProfile(mode?: "add" | "edit") {
+    setError("");
+    setChildMode(mode);
+    setEditing(contact);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!editing || !canEdit)
-    return (
-      <>
-        <dl className="contact-profile">
-          {contactProfile.map(([key, label]) => (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>
-                {key === "kind"
-                  ? contactKinds[String(contact.kind)]
-                  : contact[key] || "Não informado"}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {canEdit && (
-          <button
-            className="chip"
-            onClick={() => {
-              setError("");
-              setEditing(contact);
-            }}
-          >
-            Editar ficha
-          </button>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </>
-    );
-  return (
+  const legacy = legacyFields(contact);
+  const picker = (
+    <ContactGroups
+      contact={contact}
+      groups={rows.groups || []}
+      canEdit={canEdit}
+      token={token}
+      refresh={refresh}
+    />
+  );
+  const editingChildren = childMode !== undefined;
+  const editor = editing && canEdit && (
     <form
       className="contact-profile"
       onSubmit={async (event) => {
@@ -302,10 +426,24 @@ function ContactProfile({
         const data = new FormData(event.currentTarget);
         const changes: Record<string, string> = {};
         for (const [key] of contactProfile) {
-          const value = String(data.get(key) ?? "").trim();
+          if (!data.has(key)) continue;
+          const raw = String(data.get(key) ?? "").trim();
+          if (key === "name" && raw === contactName(String(editing.name)))
+            continue;
+          const value =
+            key === "phone"
+              ? phoneForSave(raw, String(editing.phone || ""))
+              : raw;
           if (value !== (editing[key] || "")) changes[key] = value;
         }
-        if (!Object.keys(changes).length) {
+        const edits = childChanges(data);
+        if (edits.length && !rows.interestOptions) {
+          setError(
+            "A API precisa ser atualizada para salvar as crianças desta ficha.",
+          );
+          return;
+        }
+        if (!Object.keys(changes).length && !edits.length) {
           setEditing(undefined);
           setError("");
           return;
@@ -316,7 +454,10 @@ function ContactProfile({
           await request(token, "contacts", {
             action: "profile",
             id: contact.id,
+            // A API anterior exige o cadastro básico e os grupos mesmo na ficha.
+            ...legacy,
             ...changes,
+            children: edits,
           });
           await refresh().catch(() =>
             setError("Ficha salva. Aguardando atualização dos dados."),
@@ -333,32 +474,52 @@ function ContactProfile({
         }
       }}
     >
-      {contactProfile.map(([key, label, type, optional, choices]) => {
-        const props = {
-          name: key,
-          defaultValue: String(editing[key] || ""),
-          required: !optional,
-          disabled: busy,
-        };
-        return (
-          <label key={key}>
-            {label}
-            {choices ? (
-              <select {...props}>
-                <ContactOptions choices={choices} value={props.defaultValue} />
-              </select>
-            ) : type === "textarea" ? (
-              <textarea {...props} rows={4} maxLength={5000} />
-            ) : (
-              <input
-                {...props}
-                type={type}
-                maxLength={key === "phone" ? 32 : key === "email" ? 254 : 160}
-              />
-            )}
-          </label>
-        );
-      })}
+      {!editingChildren &&
+        contactProfile.map(([key, label, type, optional, choices]) => {
+          const props = {
+            name: key,
+            defaultValue:
+              key === "name"
+                ? contactName(String(editing.name))
+                : String(editing[key] || ""),
+            required: !optional,
+            disabled:
+              busy || (!!legacy && (key === "email" || key === "notes")),
+          };
+          return (
+            <label key={key}>
+              {label}
+              {key === "phone" ? (
+                <PhoneInput value={props.defaultValue} disabled={busy} />
+              ) : choices ? (
+                <select {...props}>
+                  <ContactOptions
+                    choices={choices}
+                    value={props.defaultValue}
+                  />
+                </select>
+              ) : type === "textarea" ? (
+                <textarea {...props} rows={4} maxLength={5000} />
+              ) : (
+                <input
+                  {...props}
+                  type={type}
+                  maxLength={key === "email" ? 254 : 160}
+                />
+              )}
+            </label>
+          );
+        })}
+      {editingChildren && (
+        <ChildEditor
+          list={children}
+          rooms={rows.interestOptions || []}
+          add={childMode === "add"}
+        />
+      )}
+      {!editingChildren && legacy && (
+        <small>Esta versão da API ainda não salva e-mail e observações.</small>
+      )}
       {error && (
         <p role="alert" className="wa-warning">
           {error}
@@ -381,6 +542,65 @@ function ContactProfile({
         </button>
       </div>
     </form>
+  );
+  return (
+    <>
+      <details className="profile-details">
+        <summary>Ficha do contato</summary>
+        {editor && !editingChildren ? (
+          editor
+        ) : (
+          <>
+            <dl className="contact-profile">
+              {contactProfile.map(
+                ([key, label]) =>
+                  (contact[key] || key === "phone" || key === "source") && (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>
+                        {key === "kind"
+                          ? contactKinds[String(contact.kind)]
+                          : key === "phone" || key === "name"
+                            ? formatPhone(String(contact[key] || "")) ||
+                              "Não informado"
+                            : contact[key] || "Não informado"}
+                      </dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+
+            <div className="tools">
+              {canEdit && (
+                <button
+                  className="chip"
+                  disabled={!!editor}
+                  onClick={() => openProfile()}
+                >
+                  Editar ficha
+                </button>
+              )}
+              {canEdit && (
+                <a href={"#contatos/" + contact.id}>Cadastro completo →</a>
+              )}
+            </div>
+            <KindHistory rows={rows} id={contact.id} />
+          </>
+        )}
+      </details>
+      {editor && editingChildren ? (
+        editor
+      ) : (
+        <Children
+          list={children}
+          rooms={rows.interestOptions || []}
+          onAdd={canEdit && !editor ? () => openProfile("add") : undefined}
+          onEdit={canEdit && !editor ? () => openProfile("edit") : undefined}
+        />
+      )}
+      {!editor && error && <p role="alert">{error}</p>}
+      {picker}
+    </>
   );
 }
 
@@ -405,6 +625,97 @@ export function GroupLabels({ groups }: { groups: Row[] }) {
     </div>
   ) : (
     <span>Sem grupos</span>
+  );
+}
+
+function ContactReminder({
+  contact,
+  token,
+  refresh,
+}: {
+  contact: Row;
+  token: string;
+  refresh: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  if (!open)
+    return (
+      <>
+        <button
+          className="chip"
+          onClick={() => {
+            setFeedback("");
+            setOpen(true);
+          }}
+        >
+          + Adicionar lembrete
+        </button>
+        {feedback && <p role="status">{feedback}</p>}
+      </>
+    );
+  return (
+    <form
+      className="contact-profile"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        const fields = new FormData(event.currentTarget);
+        setBusy(true);
+        setFeedback("");
+        try {
+          await request(token, "reminders", {
+            targetType: "contacts",
+            targetId: contact.id,
+            rule: "DATA",
+            dueAt: new Date(String(fields.get("dueAt"))).toISOString(),
+            description: String(fields.get("description")).trim(),
+          });
+          setOpen(false);
+          setFeedback("Lembrete criado.");
+          await refresh().catch(() =>
+            setFeedback("Lembrete criado. Atualize para ver a lista."),
+          );
+        } catch (error) {
+          setFeedback(
+            error instanceof TypeError
+              ? "Falha de conexão. Confira os lembretes antes de repetir."
+              : (error as Error).message,
+          );
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <strong>{contactLabel(contact)}</strong>
+      <label>
+        Data e hora
+        <input type="datetime-local" name="dueAt" required />
+      </label>
+      <label>
+        Descrição
+        <textarea name="description" rows={2} required maxLength={1000} />
+      </label>
+      {feedback && <span role="alert">{feedback}</span>}
+      <div className="tools">
+        <button className="btn sm" disabled={busy}>
+          {busy ? "Salvando…" : "Salvar lembrete"}
+        </button>
+        <button
+          type="button"
+          className="chip"
+          disabled={busy}
+          onClick={() => {
+            setOpen(false);
+            setFeedback("");
+          }}
+        >
+          Cancelar
+        </button>
+      </div>
+      <a href={"#lembretes/" + contact.id}>Mais opções de prazo →</a>
+    </form>
   );
 }
 
@@ -441,6 +752,7 @@ export function Inbox({
       (c) =>
         !query ||
         matching.has(c.id) ||
+        phoneMatches(String(c.phone || ""), query) ||
         [c.name, c.phone, family(r.children, c.id)]
           .join(" ")
           .toLowerCase()
@@ -453,14 +765,13 @@ export function Inbox({
           String(last.get(a.id)?.createdAt || ""),
         ),
     );
-  const c = contacts.find((c) => c.id === filter) || contacts[0];
+  const c = r.contacts.find((c) => c.id === filter);
   const messages = r.messages.filter((m) => m.contactId === c?.id);
   const thread = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useLayoutEffect(() => {
-    if (c && c.id !== filter) select(c.id);
     follow.current = true;
-  }, [c?.id, filter, select]);
+  }, [c?.id]);
   useLayoutEffect(() => {
     const el = thread.current;
     if (el && (follow.current || messages.at(-1)?.direction === "SAIDA"))
@@ -483,7 +794,7 @@ export function Inbox({
               (ids.has(person.id) ? "unread" : "")
             }
           >
-            <b>{person.name}</b>
+            <b>{contactName(String(person.name))}</b>
             {ids.has(person.id) && <span className="tag">Não lida</span>}
             <small className="preview">{last.get(person.id)?.body}</small>
             <small>
@@ -495,9 +806,9 @@ export function Inbox({
           </button>
         ))}
       </aside>
-      <section className="card">
+      <section className="card chat-panel">
         <div className="tools">
-          <h3>{c?.name || "Atendimento"}</h3>
+          <h3>{c ? contactName(String(c.name)) : "Atendimento"}</h3>
           {c?.kind && (
             <span className="tag">{contactKinds[String(c.kind)]}</span>
           )}
@@ -520,7 +831,13 @@ export function Inbox({
               el.scrollHeight - el.clientHeight - el.scrollTop < 60;
           }}
         >
-          {!messages.length && <p>Nenhuma conversa registrada.</p>}
+          {!messages.length && (
+            <p>
+              {c
+                ? "Nenhuma conversa registrada."
+                : "Selecione uma conversa para começar."}
+            </p>
+          )}
           {messages.map((m) => (
             <article key={m.id} data-direction={m.direction}>
               <small>
@@ -595,66 +912,20 @@ export function Inbox({
           </>
         )}
       </section>
-      <aside className="card">
-        <h3>Ficha do contato</h3>
+      <aside className="card contact-panel" key={c?.id || "empty"}>
+        {(!c || access.contatos === "NENHUM") && <h3>Ficha do contato</h3>}
         {c ? (
           <>
             {access.contatos === "NENHUM" ? (
-              <b>{c.name}</b>
+              <b>{contactName(String(c.name))}</b>
             ) : (
               <ContactProfile
-                key={c.id}
                 contact={c}
+                rows={r}
                 canEdit={access.contatos === "EDITAR"}
                 token={token}
                 refresh={refresh}
               />
-            )}
-            {access.contatos !== "NENHUM" && <KindHistory rows={r} id={c.id} />}
-            {access.contatos !== "NENHUM" && (
-              <>
-                <Children
-                  key={c.id}
-                  contactId={c.id}
-                  childrenRows={r.children}
-                  rooms={r.interestOptions || []}
-                  canEdit={access.contatos === "EDITAR"}
-                  token={token}
-                  refresh={refresh}
-                />
-                <h4>Grupos</h4>
-                <GroupLabels groups={groups || []} />
-                {access.contatos === "EDITAR" && (
-                  <div className="group-picker" key={c.id}>
-                    {!!r.groups?.length && (
-                      <details>
-                        <summary>Editar grupos</summary>
-                        {r.groups.map((group) => (
-                          <label className="check" key={group.id}>
-                            <input
-                              type="checkbox"
-                              checked={c.groups.includes(group.id)}
-                              onChange={(event) =>
-                                save(
-                                  {
-                                    action: "membership",
-                                    id: c.id,
-                                    groupId: group.id,
-                                    member: event.target.checked,
-                                  },
-                                  "contacts",
-                                )
-                              }
-                            />
-                            <GroupLabel group={group} />
-                          </label>
-                        ))}
-                      </details>
-                    )}
-                    <a href="#contatos/grupos">Gerenciar grupos →</a>
-                  </div>
-                )}
-              </>
             )}
             {r.stages && (
               <>
@@ -682,31 +953,25 @@ export function Inbox({
                 )}
               </>
             )}
-            {access.contatos === "EDITAR" && (
-              <p>
-                <a href={"#contatos/" + c.id}>Abrir cadastro completo →</a>
-              </p>
-            )}
             <h4>Lembretes</h4>
+            {access.atendimento === "EDITAR" && (
+              <ContactReminder contact={c} token={token} refresh={refresh} />
+            )}
             {r.reminders
               .filter(
                 (x) =>
                   !x.completedAt &&
                   !!x.dueAt &&
-                  (x.targetId === c.id ||
-                    x.targetId === stage?.id ||
-                    groups?.some((g) => g.id === x.targetId)),
+                  ((x.targetType === "contacts" && x.targetId === c.id) ||
+                    (x.targetType === "stages" && x.targetId === stage?.id) ||
+                    (x.targetType === "groups" &&
+                      groups?.some((g) => g.id === x.targetId))),
               )
               .map((x) => (
                 <p key={x.id}>
                   {x.description} · {stamp(String(x.dueAt))}
                 </p>
               ))}
-            {access.atendimento === "EDITAR" && (
-              <p>
-                <a href={"#lembretes/" + c.id}>Adicionar lembrete →</a>
-              </p>
-            )}
             {access.agenda === "EDITAR" && (
               <p>
                 <a href={"#agenda/" + c.id}>Agendar visita →</a>
