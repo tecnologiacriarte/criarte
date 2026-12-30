@@ -447,14 +447,22 @@
 .contact-fields > label:has([name="notes"]) {
   grid-template-rows: auto 1fr;
 }
-.contact-fields > .group-options {
-  align-content: start;
+.contact-groups {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 7px;
   min-width: 0;
-  margin: 0;
 }
-.contact-fields > .group-options legend {
+.contact-groups > span {
   font-size: 12px;
   font-weight: 600;
+}
+.contact-groups .group-options {
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
 }
 .contact-fields:not(:has([name="kind"])) > label:has([name="name"]),
 .contact-fields:not(:has([name="stageId"])) > label:has([name="source"]) {

@@ -322,13 +322,9 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
           />
         </label>
       );
-    if (type === "multi")
-      return (
-        <fieldset
-          key={k}
-          className={k === "groups" ? "group-options" : undefined}
-        >
-          <legend>{title}</legend>
+    if (type === "multi") {
+      const options = (
+        <>
           {k === "groups" && !!rows[k].length && (
             <small>Salve o contato para confirmar a seleção.</small>
           )}
@@ -344,8 +340,26 @@ export function Workspace({ data, page, token, refresh, logout }: Props) {
             </label>
           ))}
           {!rows[k].length && "Nenhum cadastro."}
+        </>
+      );
+      return k === "groups" ? (
+        <div key={k} className="contact-groups">
+          <span id="contact-groups-label">{title}</span>
+          <div
+            className="group-options"
+            role="group"
+            aria-labelledby="contact-groups-label"
+          >
+            {options}
+          </div>
+        </div>
+      ) : (
+        <fieldset key={k}>
+          <legend>{title}</legend>
+          {options}
         </fieldset>
       );
+    }
     return (
       <label key={k}>
         {title}
